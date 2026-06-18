@@ -19,7 +19,7 @@ This directory contains the Bicep templates for deploying the complete Azure inf
 
 ```bash
 gh workflow run 01-deploy-infrastructure.yml \
-  -R msfttoler/personal-copilot \
+  -R msfttoler/azure-cis \
   -f environment="demo" \
   -f location="eastus" \
   -f deploy_demo_vms=true

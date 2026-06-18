@@ -7,7 +7,7 @@
 #
 # Usage:
 #   ./scripts/setup/quick-deploy.sh \
-#     --repo msfttoler/personal-copilot \
+#     --repo msfttoler/azure-cis \
 #     --environment demo \
 #     --location eastus
 

@@ -8,7 +8,7 @@
 # Usage:
 #   ./scripts/setup/create-oidc-federated-app.sh \
 #     --app-name "cis-audit-demo" \
-#     --github-repo "msfttoler/personal-copilot" \
+#     --github-repo "msfttoler/azure-cis" \
 #     --environment "demo" \
 #     --subscription "sub-id"
 
@@ -49,7 +49,7 @@ if [ -z "$APP_DISPLAY_NAME" ] || [ -z "$GITHUB_REPO" ]; then
   echo "  $0 --app-name <name> --github-repo <org/repo> [--environment <env>]"
   echo ""
   echo "Example:"
-  echo "  $0 --app-name cis-audit-demo --github-repo msfttoler/personal-copilot --environment demo"
+  echo "  $0 --app-name cis-audit-demo --github-repo msfttoler/azure-cis --environment demo"
   exit 1
 fi
 

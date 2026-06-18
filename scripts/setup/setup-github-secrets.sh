@@ -7,7 +7,7 @@
 #
 # Usage:
 #   ./scripts/setup/setup-github-secrets.sh \
-#     --repo msfttoler/personal-copilot \
+#     --repo msfttoler/azure-cis \
 #     --environment demo \
 #     --client-id <id> \
 #     --tenant-id <id> \
@@ -51,7 +51,7 @@ if [ -z "$REPO" ] || [ -z "$CLIENT_ID" ] || [ -z "$TENANT_ID" ] || [ -z "$SUBSCR
   echo "  $0 --repo <owner/repo> --environment <env> --client-id <id> --tenant-id <id> --subscription-id <id>"
   echo ""
   echo "Example:"
-  echo "  $0 --repo msfttoler/personal-copilot --environment demo \\"
+  echo "  $0 --repo msfttoler/azure-cis --environment demo \\"
   echo "     --client-id 12345678-1234-1234-1234-123456789012 \\"
   echo "     --tenant-id 87654321-4321-4321-4321-210987654321 \\"
   echo "     --subscription-id abcdef01-2345-6789-abcd-ef0123456789"
@@ -69,6 +69,16 @@ echo -e "${BLUE}🔐 Configuring GitHub Secrets${NC}"
 echo ""
 echo "  Repository:   $REPO"
 echo "  Environment:  $ENVIRONMENT"
+echo ""
+
+# Ensure the GitHub Environment exists (idempotent). `gh secret set --env`
+# fails with HTTP 404 if the environment has never been created.
+echo -e "${BLUE}Ensuring environment '$ENVIRONMENT' exists...${NC}"
+if gh api -X PUT "repos/$REPO/environments/$ENVIRONMENT" >/dev/null 2>&1; then
+  echo -e "${GREEN}✅ Environment ready${NC}"
+else
+  echo -e "${YELLOW}⚠️  Could not pre-create environment '$ENVIRONMENT' (continuing).${NC}"
+fi
 echo ""
 
 # Set environment secrets

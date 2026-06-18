@@ -43,11 +43,11 @@ You now have everything you need to deploy your CIS Compliance Audit System to A
 ### Option A: Ultra-Quick (Recommended for Demo)
 
 ```bash
-cd personal-copilot/actions
+cd azure-cis
 chmod +x scripts/setup/*.sh
 
 ./scripts/setup/quick-deploy.sh \
-  --repo "msfttoler/personal-copilot" \
+  --repo "msfttoler/azure-cis" \
   --environment "demo" \
   --location "eastus"
 ```
@@ -70,7 +70,7 @@ Follow the detailed guide in **DEPLOY.md** — it walks you through:
 ### Option C: Manual Workflow Triggers
 
 Use GitHub Actions UI directly:
-1. Go to: https://github.com/msfttoler/personal-copilot/actions
+1. Go to: https://github.com/msfttoler/azure-cis
 2. Select "Deploy Infrastructure" or "CIS Audit • End-to-End Demo"
 3. Click "Run workflow"
 4. Fill in parameters
@@ -288,7 +288,7 @@ It has:
 Or jump straight to:
 ```bash
 chmod +x scripts/setup/*.sh
-./scripts/setup/quick-deploy.sh --repo "msfttoler/personal-copilot" --environment "demo"
+./scripts/setup/quick-deploy.sh --repo "msfttoler/azure-cis" --environment "demo"
 ```
 
 **Your CIS Compliance Audit System will be running in Azure in ~10 minutes!** 🚀

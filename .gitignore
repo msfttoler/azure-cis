@@ -15,6 +15,9 @@ inventory.json
 evidence/*
 !evidence/.gitkeep
 
+# Bicep build output (compiled from infra/*.bicep at deploy time)
+infra/main.json
+
 # Python
 __pycache__/
 *.pyc

@@ -16,15 +16,15 @@ After following this guide, you'll have:
 
 ```bash
 # 1. Clone repo
-git clone https://github.com/msfttoler/personal-copilot.git
-cd personal-copilot/actions
+git clone https://github.com/msfttoler/azure-cis.git
+cd azure-cis
 
 # 2. Make scripts executable
 chmod +x scripts/setup/*.sh
 
 # 3. Run one command to deploy everything
 ./scripts/setup/quick-deploy.sh \
-  --repo "msfttoler/personal-copilot" \
+  --repo "msfttoler/azure-cis" \
   --environment "demo" \
   --location "eastus"
 ```
@@ -39,8 +39,8 @@ The script will:
 **Total time: 5-10 minutes** (including infrastructure provisioning)
 
 Then:
-1. Watch progress: https://github.com/msfttoler/personal-copilot/actions
-2. View results: https://github.com/msfttoler/personal-copilot/security/code-scanning
+1. Watch progress: https://github.com/msfttoler/azure-cis
+2. View results: https://github.com/msfttoler/azure-cis/security/code-scanning
 3. Download report: Check the workflow artifacts
 
 ---
@@ -66,11 +66,11 @@ gh auth login
 ### Step 2: Create OIDC Identity (3 min)
 
 ```bash
-cd personal-copilot/actions
+cd azure-cis
 
 ./scripts/setup/create-oidc-federated-app.sh \
   --app-name "cis-audit-demo" \
-  --github-repo "msfttoler/personal-copilot" \
+  --github-repo "msfttoler/azure-cis" \
   --environment "demo"
 ```
 
@@ -83,7 +83,7 @@ cd personal-copilot/actions
 
 ```bash
 ./scripts/setup/setup-github-secrets.sh \
-  --repo "msfttoler/personal-copilot" \
+  --repo "msfttoler/azure-cis" \
   --environment "demo" \
   --client-id "YOUR_CLIENT_ID_FROM_STEP_2" \
   --tenant-id "YOUR_TENANT_ID_FROM_STEP_2" \
@@ -91,7 +91,7 @@ cd personal-copilot/actions
 ```
 
 Or manually via GitHub UI:
-- Go to: https://github.com/msfttoler/personal-copilot/settings/environments
+- Go to: https://github.com/msfttoler/azure-cis/settings/environments
 - Create/select environment: **demo**
 - Add 3 secrets with the values from Step 2
 
@@ -100,14 +100,14 @@ Or manually via GitHub UI:
 Via GitHub CLI:
 ```bash
 gh workflow run 01-deploy-infrastructure.yml \
-  -R msfttoler/personal-copilot \
+  -R msfttoler/azure-cis \
   -f environment="demo" \
   -f location="eastus" \
   -f deploy_demo_vms=true
 ```
 
 Or via GitHub UI:
-1. Go to: https://github.com/msfttoler/personal-copilot/actions
+1. Go to: https://github.com/msfttoler/azure-cis
 2. Select: **"Deploy Infrastructure"**
 3. Click: **"Run workflow"**
 4. Fill in and run
@@ -116,7 +116,7 @@ Or via GitHub UI:
 
 ```bash
 gh workflow run 02-demo-end-to-end.yml \
-  -R msfttoler/personal-copilot \
+  -R msfttoler/azure-cis \
   -f environment="demo" \
   -f deploy_infra=false  # Already deployed in Step 4
 ```
@@ -129,28 +129,28 @@ gh workflow run 02-demo-end-to-end.yml \
 
 ### Via GitHub Security Tab (Easiest)
 
-1. Go to: https://github.com/msfttoler/personal-copilot/security/code-scanning
+1. Go to: https://github.com/msfttoler/azure-cis/security/code-scanning
 2. View SARIF results with interactive drill-down
 
 ### Via Artifacts (Full Reports)
 
-1. Go to: https://github.com/msfttoler/personal-copilot/actions
+1. Go to: https://github.com/msfttoler/azure-cis
 2. Click the completed workflow run
-3. Download artifacts:
-   - `compliance-reports/report.html` ← Open in browser
-   - `compliance-reports/compliance-report.json` ← Raw data
+3. Download the `cis-evidence-<env>` artifact (e.g. `cis-evidence-demo`):
+   - `index.html` ← Open in browser
+   - `compliance.json` ← Raw data
 
 ### Via CLI
 
 ```bash
 # List recent runs
-gh run list -R msfttoler/personal-copilot --limit 5
+gh run list -R msfttoler/azure-cis --limit 5
 
 # Download artifacts
 gh run download <run-id> -D ./results/
 
 # View summary
-jq '.summary' results/compliance-reports/compliance-report.json
+jq '.summary' results/cis-evidence-demo/compliance.json
 ```
 
 ---
@@ -165,7 +165,7 @@ az group delete --name cis-cis-demo-rg --yes --no-wait
 
 # Option 2: Via Workflow
 gh workflow run 02-demo-end-to-end.yml \
-  -R msfttoler/personal-copilot \
+  -R msfttoler/azure-cis \
   -f cleanup_after=true
 ```
 
@@ -176,9 +176,9 @@ gh workflow run 02-demo-end-to-end.yml \
 az ad app list --display-name "cis-audit-demo" --query "[].id" -o tsv | xargs -I {} az ad app delete --id {}
 
 # Delete GitHub secrets
-gh secret delete AZURE_CLIENT_ID --env demo -R msfttoler/personal-copilot
-gh secret delete AZURE_TENANT_ID --env demo -R msfttoler/personal-copilot
-gh secret delete AZURE_SUBSCRIPTION_ID --env demo -R msfttoler/personal-copilot
+gh secret delete AZURE_CLIENT_ID --env demo -R msfttoler/azure-cis
+gh secret delete AZURE_TENANT_ID --env demo -R msfttoler/azure-cis
+gh secret delete AZURE_SUBSCRIPTION_ID --env demo -R msfttoler/azure-cis
 ```
 
 ---
@@ -243,7 +243,7 @@ Creates in your Azure subscription:
 az ad app federated-credential list --id <app-id> -o json
 
 # Check subject format matches GitHub
-# Should be: repo:msfttoler/personal-copilot:environment:demo
+# Should be: repo:msfttoler/azure-cis:environment:demo
 ```
 
 ### "Secret not found"
@@ -253,7 +253,7 @@ az ad app federated-credential list --id <app-id> -o json
 **Fix:**
 ```bash
 # Verify secrets are set in the right environment
-gh secret list --env demo -R msfttoler/personal-copilot
+gh secret list --env demo -R msfttoler/azure-cis
 
 # Ensure workflow has environment configured:
 jobs:
@@ -272,7 +272,7 @@ jobs:
 az vm list -g cis-cis-demo-rg --show-details -o table
 
 # Verify SSH key is configured
-gh secret view SSH_PUBLIC_KEY --env demo -R msfttoler/personal-copilot
+gh secret view SSH_PUBLIC_KEY --env demo -R msfttoler/azure-cis
 
 # Check NSG allows SSH
 az network nsg rule list -g cis-cis-demo-rg --nsg-name cis-cis-nsg | grep SSH
@@ -286,7 +286,7 @@ az network nsg rule list -g cis-cis-demo-rg --nsg-name cis-cis-nsg | grep SSH
 ```bash
 # Use different environment name
 ./scripts/setup/quick-deploy.sh \
-  --repo "msfttoler/personal-copilot" \
+  --repo "msfttoler/azure-cis" \
   --environment "demo2"  # <-- Different name
 
 # Or clean up old resources

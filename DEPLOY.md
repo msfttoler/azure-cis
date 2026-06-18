@@ -18,15 +18,15 @@ The fastest way to get up and running:
 
 ```bash
 # 1. Clone and enter the repository
-git clone https://github.com/msfttoler/personal-copilot.git
-cd personal-copilot/actions
+git clone https://github.com/msfttoler/azure-cis.git
+cd azure-cis
 
 # 2. Make setup scripts executable
 chmod +x scripts/setup/*.sh
 
 # 3. Run the quick-deploy script
 ./scripts/setup/quick-deploy.sh \
-  --repo "msfttoler/personal-copilot" \
+  --repo "msfttoler/azure-cis" \
   --environment "demo" \
   --location "eastus"
 ```
@@ -39,7 +39,7 @@ That's it! The script will:
 - ✅ Provide links to view results
 
 **Then:**
-1. Watch the workflow run: https://github.com/msfttoler/personal-copilot/actions
+1. Watch the workflow run: https://github.com/msfttoler/azure-cis
 2. Review the Security tab for SARIF results
 3. Download the HTML report from artifacts
 
@@ -73,7 +73,7 @@ Create an Entra ID app with GitHub OIDC federation (keyless auth):
 ```bash
 ./scripts/setup/create-oidc-federated-app.sh \
   --app-name "cis-audit-demo" \
-  --github-repo "msfttoler/personal-copilot" \
+  --github-repo "msfttoler/azure-cis" \
   --environment "demo"
 ```
 
@@ -92,7 +92,7 @@ Add the credentials to your GitHub environment:
 
 ```bash
 ./scripts/setup/setup-github-secrets.sh \
-  --repo "msfttoler/personal-copilot" \
+  --repo "msfttoler/azure-cis" \
   --environment "demo" \
   --client-id "12345678-1234-1234-1234-123456789012" \
   --tenant-id "87654321-4321-4321-4321-210987654321" \
@@ -101,7 +101,7 @@ Add the credentials to your GitHub environment:
 
 Or manually via GitHub:
 
-1. Go to: https://github.com/msfttoler/personal-copilot/settings/environments/demo/secrets
+1. Go to: https://github.com/msfttoler/azure-cis/settings/environments/demo/secrets
 2. Add three environment secrets:
    - `AZURE_CLIENT_ID`
    - `AZURE_TENANT_ID`
@@ -113,7 +113,7 @@ Optional: Also add `SSH_PUBLIC_KEY` (your public SSH key) for VM access.
 
 **Option A: Via GitHub UI**
 
-1. Go to: https://github.com/msfttoler/personal-copilot/actions
+1. Go to: https://github.com/msfttoler/azure-cis
 2. Select **"Deploy Infrastructure"** workflow
 3. Click **"Run workflow"**
 4. Fill in:
@@ -126,7 +126,7 @@ Optional: Also add `SSH_PUBLIC_KEY` (your public SSH key) for VM access.
 
 ```bash
 gh workflow run 01-deploy-infrastructure.yml \
-  -R msfttoler/personal-copilot \
+  -R msfttoler/azure-cis \
   -f environment="demo" \
   -f location="eastus" \
   -f deploy_demo_vms=true
@@ -144,26 +144,26 @@ gh workflow run 01-deploy-infrastructure.yml \
 
 Once infrastructure is ready:
 
-1. Go to: https://github.com/msfttoler/personal-copilot/actions
+1. Go to: https://github.com/msfttoler/azure-cis
 2. Select **"CIS Audit • End-to-End Demo"** workflow
 3. Click **"Run workflow"**
 4. Configure:
-   - Environment: `demo`
+   - Environment: `demo` (default)
+   - Location: `eastus` (used only when deploying infra)
    - Deploy infra: ✅ (or ❌ if already deployed)
-   - Scan control plane: ✅
-   - Scan guest OS: ✅
+   - Include guest OS: ❌ (off by default; enable to audit guest OS — **requires** ephemeral self-hosted runners inside the VNet)
    - Min score: `70`
-   - Cleanup after: ❌ (leave on for now)
+   - Report only: ✅ (observability mode — publishes findings but does not fail the run)
+   - Cleanup after: ❌
 5. Click **"Run workflow"**
 
 **This will:**
-- ✅ Discover demo VMs
-- ✅ Audit Azure control plane (Storage, NSGs, Key Vault, etc.)
-- ✅ Audit guest OS (Linux/Windows compliance)
-- ✅ Merge results into compliance report
-- ✅ Generate SARIF, HTML, and JSON reports
-- ✅ Gate against thresholds
-- ✅ Upload SARIF to Security tab
+- Audit the Azure control plane (ARM API: Storage, NSGs, Key Vault, etc.) on a GitHub-hosted runner
+- If **Include guest OS** is enabled: discover demo VMs and run guest-OS scans (requires ephemeral self-hosted runners)
+- Merge results and generate SARIF, HTML, JSON, and JUnit reports
+- Upload a single artifact: `cis-evidence-<environment>`
+- Auto-post SARIF to **Security ▸ Code scanning**
+- Gate on `min_score` only when `report_only` is `false`
 
 ---
 
@@ -215,7 +215,7 @@ GitHub Action
    │
    ├─ Token contains:
    │  ├─ issuer: https://token.actions.githubusercontent.com
-   │  ├─ subject: repo:msfttoler/personal-copilot:environment:demo
+   │  ├─ subject: repo:msfttoler/azure-cis:environment:demo
    │  └─ audience: api://AzureADTokenExchange
    │
    └─ Exchange for Azure Access Token (Microsoft Entra ID)
@@ -238,24 +238,26 @@ GitHub Action
 
 ```bash
 # Watch the workflow
-gh run list -R msfttoler/personal-copilot --workflow 02-demo-end-to-end.yml
+gh run list -R msfttoler/azure-cis --workflow 02-demo-end-to-end.yml
 
 # Stream job logs
-gh run view <run-id> --log -R msfttoler/personal-copilot
+gh run view <run-id> --log -R msfttoler/azure-cis
 
 # Download artifacts
-gh run download <run-id> -R msfttoler/personal-copilot -D ./results/
+gh run download <run-id> -R msfttoler/azure-cis -D ./results/
 ```
 
 ### Check Results After Completion
 
 1. **Security Tab (SARIF):**
-   - https://github.com/msfttoler/personal-copilot/security/code-scanning
+   - https://github.com/msfttoler/azure-cis/security/code-scanning
 
 2. **Artifacts:**
-   - HTML Report: `compliance-reports/report.html`
-   - JSON Report: `compliance-reports/compliance-report.json`
-   - SARIF: `compliance-reports/report.sarif`
+   - Single artifact: `cis-evidence-<environment>` (e.g. `cis-evidence-demo`) containing:
+     - `index.html` — HTML compliance dashboard
+     - `compliance.json` — normalized JSON evidence bundle
+     - `compliance.sarif` — SARIF (also auto-uploaded to Security ▸ Code scanning)
+     - `compliance.junit.xml` — JUnit results
 
 3. **Job Summary:**
    - Click on the workflow run → review the job summary for quick metrics
@@ -264,21 +266,21 @@ gh run download <run-id> -R msfttoler/personal-copilot -D ./results/
 
 ```bash
 # Download artifacts
-gh run download <run-id> -R msfttoler/personal-copilot -D ./results/
+gh run download <run-id> -R msfttoler/azure-cis -D ./results/
 
 # Open report in browser
-open results/compliance-reports/report.html
+open results/cis-evidence-demo/index.html
 ```
 
 ### Example: Parse JSON Results
 
 ```bash
 # Get compliance score
-jq '.summary.score' results/compliance-reports/compliance-report.json
+jq '.summary.score' results/cis-evidence-demo/compliance.json
 
-# List failed controls
-jq '.controls[] | select(.status=="FAIL") | {id, title, reason}' \
-  results/compliance-reports/compliance-report.json
+# List failed findings
+jq '.findings[] | select(.status=="fail") | {id, title, remediation}' \
+  results/cis-evidence-demo/compliance.json
 ```
 
 ---
@@ -313,12 +315,13 @@ jq '.controls[] | select(.status=="FAIL") | {id, title, reason}' \
 - Testing the entire audit pipeline
 
 **Inputs:**
-- `environment`: Target environment
-- `deploy_infra`: Deploy resources first?
-- `scan_control_plane`: Audit ARM resources?
-- `scan_guest_os`: Audit guest OS?
-- `min_score`: Minimum compliance score to pass
-- `cleanup_after`: Delete resources after completion?
+- `environment`: Target environment (choice: demo|dev|test|prod; default `demo`)
+- `location`: Azure region for infra deployment (default `eastus`)
+- `deploy_infra`: Deploy demo resources first? (boolean, default `true`)
+- `include_guest_os`: Also audit guest OS? (boolean, default `false`; **requires** ephemeral self-hosted runners inside the VNet)
+- `min_score`: Minimum compliance score (%) for the gate (string, default `"70"`)
+- `report_only`: Observability mode — publish findings but do not fail the run (boolean, default `true`)
+- `cleanup_after`: Delete demo resources after completion? (boolean, default `false`)
 
 **Outputs:**
 - Compliance report (JSON)
@@ -352,7 +355,7 @@ az ad app list --display-name "cis-audit-demo" -o json
 az ad app federated-credential list --id <app-id> -o json
 
 # Check the subject format
-# Should be: repo:msfttoler/personal-copilot:environment:demo
+# Should be: repo:msfttoler/azure-cis:environment:demo
 ```
 
 ### GitHub Secrets Not Found
@@ -362,7 +365,7 @@ az ad app federated-credential list --id <app-id> -o json
 **Solution:**
 1. Verify secrets are set:
    ```bash
-   gh secret list --env demo -R msfttoler/personal-copilot
+   gh secret list --env demo -R msfttoler/azure-cis
    ```
 
 2. Ensure the workflow has the correct environment:
@@ -386,7 +389,7 @@ az ad app federated-credential list --id <app-id> -o json
 2. Verify SSH key is configured:
    ```bash
    # SSH public key must be in GitHub Secrets as SSH_PUBLIC_KEY
-   gh secret view SSH_PUBLIC_KEY --env demo -R msfttoler/personal-copilot
+   gh secret view SSH_PUBLIC_KEY --env demo -R msfttoler/azure-cis
    ```
 
 3. Check Network Security Group allows SSH (port 22):
@@ -422,7 +425,7 @@ The storage account name includes a hash of the resource group ID. If you're red
 ```bash
 # Use a different environment name
 ./scripts/setup/quick-deploy.sh \
-  --repo "msfttoler/personal-copilot" \
+  --repo "msfttoler/azure-cis" \
   --environment "demo2"  # <-- Different name
 ```
 
@@ -440,7 +443,7 @@ az group delete --name cis-cis-demo-rg --yes --no-wait
 1. Check if audits completed:
    ```bash
    # Download the job log
-   gh run view <run-id> --log -R msfttoler/personal-copilot | tail -100
+   gh run view <run-id> --log -R msfttoler/azure-cis | tail -100
    ```
 
 2. Verify Python scripts:
@@ -461,7 +464,7 @@ az group delete --name cis-cis-demo-rg --yes --no-wait
 
 # Or via workflow input
 gh workflow run 02-demo-end-to-end.yml \
-  -R msfttoler/personal-copilot \
+  -R msfttoler/azure-cis \
   -f cleanup_after=true
 ```
 
@@ -476,9 +479,9 @@ az ad app delete --id <app-id>
 
 ```bash
 # Via CLI
-gh secret delete AZURE_CLIENT_ID --env demo -R msfttoler/personal-copilot
-gh secret delete AZURE_TENANT_ID --env demo -R msfttoler/personal-copilot
-gh secret delete AZURE_SUBSCRIPTION_ID --env demo -R msfttoler/personal-copilot
+gh secret delete AZURE_CLIENT_ID --env demo -R msfttoler/azure-cis
+gh secret delete AZURE_TENANT_ID --env demo -R msfttoler/azure-cis
+gh secret delete AZURE_SUBSCRIPTION_ID --env demo -R msfttoler/azure-cis
 
 # Or via GitHub UI: Settings → Environments → demo → Secrets
 ```
@@ -528,8 +531,8 @@ For issues or questions:
 
 1. Check the [troubleshooting section](#troubleshooting) above
 2. Review [docs/](../docs) for detailed architecture documentation
-3. Check GitHub Actions logs: https://github.com/msfttoler/personal-copilot/actions
-4. Open an issue: https://github.com/msfttoler/personal-copilot/issues
+3. Check GitHub Actions logs: https://github.com/msfttoler/azure-cis
+4. Open an issue: https://github.com/msfttoler/azure-cis/issues
 
 ---
 

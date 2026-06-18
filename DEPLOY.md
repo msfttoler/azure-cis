@@ -101,11 +101,18 @@ Add the credentials to your GitHub environment:
 
 Or manually via GitHub:
 
-1. Go to: https://github.com/msfttoler/azure-cis/settings/environments/demo/secrets
-2. Add three environment secrets:
+1. Go to: https://github.com/msfttoler/azure-cis/settings/secrets/actions
+2. Add three **repository** secrets:
    - `AZURE_CLIENT_ID`
    - `AZURE_TENANT_ID`
    - `AZURE_SUBSCRIPTION_ID`
+
+> **Why repository secrets, not environment secrets?** The audit runs through a
+> reusable workflow called with `secrets: inherit`. A reusable-workflow-calling
+> job can't declare an `environment`, so it can only inherit repo/org-level
+> secrets — environment-scoped secrets fail with *"Secret AZURE_CLIENT_ID is
+> required, but not provided while calling."* The `demo` environment is still
+> created (it sets the OIDC token subject `repo:…:environment:demo`).
 
 Optional: Also add `SSH_PUBLIC_KEY` (your public SSH key) for VM access.
 

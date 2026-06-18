@@ -91,9 +91,11 @@ cd azure-cis
 ```
 
 Or manually via GitHub UI:
-- Go to: https://github.com/msfttoler/azure-cis/settings/environments
-- Create/select environment: **demo**
-- Add 3 secrets with the values from Step 2
+- Go to: https://github.com/msfttoler/azure-cis/settings/secrets/actions
+- Add 3 **repository** secrets with the values from Step 2:
+  `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
+- (Repository — not environment — secrets: the audit runs via a reusable
+  workflow with `secrets: inherit`, which can't read environment-scoped secrets.)
 
 ### Step 4: Deploy Infrastructure (5 min)
 

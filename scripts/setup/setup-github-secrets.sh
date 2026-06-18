@@ -71,8 +71,9 @@ echo "  Repository:   $REPO"
 echo "  Environment:  $ENVIRONMENT"
 echo ""
 
-# Ensure the GitHub Environment exists (idempotent). `gh secret set --env`
-# fails with HTTP 404 if the environment has never been created.
+# Ensure the GitHub Environment exists (idempotent). The audit jobs bind to
+# `environment: <env>`, which drives the OIDC token subject
+# (repo:OWNER/REPO:environment:<env>) and any deployment protection rules.
 echo -e "${BLUE}Ensuring environment '$ENVIRONMENT' exists...${NC}"
 if gh api -X PUT "repos/$REPO/environments/$ENVIRONMENT" >/dev/null 2>&1; then
   echo -e "${GREEN}✅ Environment ready${NC}"
@@ -81,31 +82,26 @@ else
 fi
 echo ""
 
-# Set environment secrets
-echo -e "${BLUE}Setting Environment Secrets...${NC}"
+# IMPORTANT: set REPOSITORY secrets, not environment secrets.
+# The workflows reach Azure through a reusable workflow called with
+# `secrets: inherit`. A reusable-workflow-calling job cannot declare an
+# `environment`, so it can ONLY see/inherit repo (or org) level secrets.
+# Environment-scoped secrets are NOT inherited and would fail the run with:
+#   "Secret AZURE_CLIENT_ID is required, but not provided while calling".
+echo -e "${BLUE}Setting repository secrets...${NC}"
 
-gh secret set AZURE_CLIENT_ID \
-  --env "$ENVIRONMENT" \
-  --body "$CLIENT_ID" \
-  -R "$REPO"
+gh secret set AZURE_CLIENT_ID --body "$CLIENT_ID" -R "$REPO"
 echo -e "${GREEN}✅ AZURE_CLIENT_ID${NC}"
 
-gh secret set AZURE_TENANT_ID \
-  --env "$ENVIRONMENT" \
-  --body "$TENANT_ID" \
-  -R "$REPO"
+gh secret set AZURE_TENANT_ID --body "$TENANT_ID" -R "$REPO"
 echo -e "${GREEN}✅ AZURE_TENANT_ID${NC}"
 
-gh secret set AZURE_SUBSCRIPTION_ID \
-  --env "$ENVIRONMENT" \
-  --body "$SUBSCRIPTION_ID" \
-  -R "$REPO"
+gh secret set AZURE_SUBSCRIPTION_ID --body "$SUBSCRIPTION_ID" -R "$REPO"
 echo -e "${GREEN}✅ AZURE_SUBSCRIPTION_ID${NC}"
 
 # Optional SSH key
 if [ -n "$SSH_PUBLIC_KEY" ]; then
   gh secret set SSH_PUBLIC_KEY \
-    --env "$ENVIRONMENT" \
     --body "$SSH_PUBLIC_KEY" \
     -R "$REPO"
   echo -e "${GREEN}✅ SSH_PUBLIC_KEY${NC}"
@@ -114,4 +110,4 @@ fi
 echo ""
 echo -e "${GREEN}✅ Secrets configured successfully!${NC}"
 echo ""
-echo "Verify at: https://github.com/$REPO/settings/environments/$ENVIRONMENT/secrets"
+echo "Verify at: https://github.com/$REPO/settings/secrets/actions"

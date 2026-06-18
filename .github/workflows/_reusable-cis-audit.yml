@@ -517,6 +517,10 @@ jobs:
 
       - name: Upload SARIF to code scanning
         # github/codeql-action/upload-sarif@v3
+        # Non-fatal: code scanning requires GitHub Advanced Security, which is not
+        # enabled on private repos by default. The SARIF is still published in the
+        # cis-evidence-<env> artifact, so the audit run stays green either way.
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@8aad20d150bbac5944a9f9d289da16a4b0d87c1e
         with:
           sarif_file: report/compliance.sarif
@@ -534,6 +538,9 @@ jobs:
 
       - name: Attest evidence provenance
         # actions/attest-build-provenance@v4.1.0
+        # Non-fatal: attestation depends on repo/plan features that may be
+        # unavailable; the evidence bundle is still published regardless.
+        continue-on-error: true
         uses: actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32
         with:
           subject-path: report/compliance.json

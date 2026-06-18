@@ -307,7 +307,11 @@ jobs:
 
       - name: Run CIS Azure Foundations control-plane audit
         env:
-          ANSIBLE_STDOUT_CALLBACK: "ansible.posix.json"
+          # Default stdout callback: the ansible.posix.json callback aborts on
+          # include_vars/include_tasks ("Action failed: Unknown error"). The
+          # playbook writes its own controlplane-results.json, so a machine
+          # callback is unnecessary here.
+          ANSIBLE_STDOUT_CALLBACK: "default"
         run: |
           set -euo pipefail
           mkdir -p out

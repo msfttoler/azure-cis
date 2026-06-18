@@ -2,17 +2,24 @@ name: "zz login test"
 on: { workflow_dispatch: {} }
 permissions: { id-token: write, contents: read }
 jobs:
-  login-only:
+  manual-oidc:
     runs-on: ubuntu-latest
     environment: demo
     steps:
-      - name: az version (pristine runner)
-        run: az version || true
-      - name: Azure login (OIDC) — no composite, no ansible
-        uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: prove it worked
-        run: az account show -o table
+      - name: Manual OIDC login via az (bypass azure/login)
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -sSL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r '.value')
+          echo "token length: ${#TOKEN}"
+          az login --service-principal -u "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" \
+            --federated-token "$TOKEN" --output none
+          az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+          echo "=== logged in as ==="
+          az account show -o table
+          echo "=== sample read: resource groups ==="
+          az group list --query "length(@)" -o tsv

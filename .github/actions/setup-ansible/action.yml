@@ -39,6 +39,7 @@ runs:
       with:
         python-version: ${{ inputs.python-version }}
         cache: "pip"
+        cache-dependency-path: ${{ inputs.constraints-file }}
 
     - name: Cache Galaxy content
       # actions/cache@v5.0.5

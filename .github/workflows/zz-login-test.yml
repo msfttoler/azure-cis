@@ -1,0 +1,18 @@
+name: "zz login test"
+on: { workflow_dispatch: {} }
+permissions: { id-token: write, contents: read }
+jobs:
+  login-only:
+    runs-on: ubuntu-latest
+    environment: demo
+    steps:
+      - name: az version (pristine runner)
+        run: az version || true
+      - name: Azure login (OIDC) — no composite, no ansible
+        uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: prove it worked
+        run: az account show -o table

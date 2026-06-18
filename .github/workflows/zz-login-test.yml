@@ -2,25 +2,18 @@ name: "zz login test"
 on: { workflow_dispatch: {} }
 permissions: { id-token: write, contents: read }
 jobs:
-  probe:
+  with-env:
     runs-on: ubuntu-latest
     environment: demo
     steps:
-      - name: Probe tenant value + endpoint from runner
-        env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - env: { T: "${{ secrets.AZURE_TENANT_ID }}" }
         run: |
-          set -uo pipefail
-          echo "tenant len   = ${#AZURE_TENANT_ID} (expect 36)"
-          echo "client len   = ${#AZURE_CLIENT_ID} (expect 36)"
-          echo "sub len      = ${#AZURE_SUBSCRIPTION_ID} (expect 36)"
-          # md5 of tenant (not the value) to compare against known-good without exposing it
-          echo -n "$AZURE_TENANT_ID" | md5sum | sed 's/^/tenant md5 = /'
-          echo "expected md5 = $(echo -n '42aadbf3-7962-4515-81ad-a5b0d1475a15' | md5sum | awk '{print $1}')"
-          echo "=== runner curl to tenant openid-config ==="
-          code=$(curl -s -o /dev/null -w "%{http_code}" "https://login.microsoftonline.com/$AZURE_TENANT_ID/v2.0/.well-known/openid-configuration")
-          echo "runner HTTP code = $code"
-          echo "=== az version on runner ==="
-          az version --query '\"azure-cli\"' -o tsv
+          echo "WITH-ENV tenant len=${#T} md5=$(printf '%s' "$T" | md5sum | awk '{print $1}')"
+          echo "WITH-ENV http=$(curl -s -o /dev/null -w '%{http_code}' https://login.microsoftonline.com/$T/v2.0/.well-known/openid-configuration)"
+  no-env:
+    runs-on: ubuntu-latest
+    steps:
+      - env: { T: "${{ secrets.AZURE_TENANT_ID }}" }
+        run: |
+          echo "NO-ENV tenant len=${#T} md5=$(printf '%s' "$T" | md5sum | awk '{print $1}')"
+          echo "NO-ENV http=$(curl -s -o /dev/null -w '%{http_code}' https://login.microsoftonline.com/$T/v2.0/.well-known/openid-configuration)"

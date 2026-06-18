@@ -18,7 +18,7 @@ _CYAN='\033[0;36m'
 _NC='\033[0m'
 
 # Defaults
-REPO="${GITHUB_REPO:-msfttoler/personal-copilot}"
+REPO="${GITHUB_REPO:-msfttoler/azure-cis}"
 ENVIRONMENT="${CIS_ENV:-demo}"
 LOCATION="${CIS_LOCATION:-eastus}"
 
@@ -101,25 +101,32 @@ download-results() {
 # ============================================================================
 view-html-report() {
   local run_id="$1"
-  
+
   if [ -z "$run_id" ]; then
     echo -e "${_RED}❌ Usage: view-html-report <run-id>${_NC}"
     return 1
   fi
-  
+
   local outdir="./results-$run_id"
-  local report="$outdir/compliance-reports/report.html"
-  
-  if [ ! -f "$report" ]; then
-    echo -e "${_YELLOW}⚠️  Report not found. Downloading...${_NC}"
+
+  if [ ! -d "$outdir" ]; then
+    echo -e "${_YELLOW}⚠️  Artifacts not found. Downloading...${_NC}"
     download-results "$run_id"
   fi
-  
-  if [ -f "$report" ]; then
+
+  # The reusable engine publishes the dashboard as index.html inside the
+  # cis-evidence-<env> artifact.
+  local report
+  report="$(find "$outdir" -name 'index.html' -print -quit 2>/dev/null || true)"
+
+  if [ -n "$report" ] && [ -f "$report" ]; then
     echo -e "${_BLUE}📖 Opening $report${_NC}"
     open "$report"  # macOS
     # on linux: xdg-open "$report"
     # on windows: start "$report"
+  else
+    echo -e "${_RED}❌ No index.html found under $outdir${_NC}"
+    return 1
   fi
 }
 

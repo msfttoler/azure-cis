@@ -64,9 +64,14 @@ resource inventoryContainer 'Microsoft.Storage/storageAccounts/blobServices/cont
   }
 }
 
-// File share for Ansible cache (optional, for runners)
+// File service + share for Ansible cache (optional, for runners)
+resource fileService 'Microsoft.Storage/storageAccounts/fileServices@2023-01-01' = {
+  parent: storageAccount
+  name: 'default'
+}
+
 resource fileShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-01-01' = {
-  parent: blobService.parent::fileServices
+  parent: fileService
   name: 'ansible-cache'
   properties: {
     shareQuota: 100
@@ -75,4 +80,6 @@ resource fileShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-0
 
 output storageAccountId string = storageAccount.id
 output storageAccountName string = storageAccount.name
-output connectionString string = 'DefaultEndpointsProtocol=https;AccountName=${storageAccount.name};AccountKey=${storageAccount.listKeys().keys[0].value};EndpointSuffix=core.windows.net'
+// Note: no connection-string output. Evidence access uses Entra ID + RBAC
+// (Storage Blob Data Contributor on the audit identity), so account keys are
+// never surfaced in deployment outputs.

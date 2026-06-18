@@ -18,17 +18,12 @@ param sshPublicKey string
 @description('Number of demo VMs')
 param vmCount int = 2
 
-@description('VNet ID')
-param vnetId string
-
 @description('Subnet ID')
 param subnetId string
 
-@description('Key Vault ID')
-param keyVaultId string
-
-@description('Log Analytics Workspace ID')
-param logAnalyticsWorkspaceId string
+@secure()
+@description('Windows admin password for demo VMs')
+param windowsAdminPassword string
 
 var linuxImagePublisher = 'Canonical'
 var linuxImageOffer = 'ubuntu-22.04-lts'
@@ -142,7 +137,7 @@ resource windowsVMs 'Microsoft.Compute/virtualMachines@2023-07-01' = [for i in r
     osProfile: {
       computerName: '${namePrefix}-win-${i}'
       adminUsername: adminUsername
-      adminPassword: guid(resourceGroup().id, 'windows-${i}')
+      adminPassword: windowsAdminPassword
     }
     storageProfile: {
       imageReference: {

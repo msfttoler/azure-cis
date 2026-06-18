@@ -66,6 +66,7 @@ resource failureAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
       'odata.type': 'Microsoft.Azure.Monitor.MultipleResourceMultipleMetricCriteria'
       allOf: [
         {
+          criterionType: 'StaticThresholdCriterion'
           name: 'Metric1'
           metricName: 'customMetrics/compliance_score'
           operator: 'LessThan'

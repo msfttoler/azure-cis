@@ -317,7 +317,7 @@ jobs:
           mkdir -p out
           ansible-playbook ansible/playbooks/azure-controlplane-audit.yml \
             -e "subscription_filter='${{ inputs.subscription_filter }}'" \
-            -e "controls_file=config/cis-azure-controls.yaml" \
+            -e "controls_file=${GITHUB_WORKSPACE}/config/cis-azure-controls.yaml" \
             -e "output_dir=${GITHUB_WORKSPACE}/out" \
             | tee out/controlplane-ansible.log
 

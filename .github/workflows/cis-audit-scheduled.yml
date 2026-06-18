@@ -1,0 +1,58 @@
+# .github/workflows/cis-audit-scheduled.yml
+#
+# Nightly CIS compliance audit across every environment. Each environment has
+# its own federated identity, runner pool, Key Vault, and gating posture.
+#
+# dev  -> observability only (never blocks), Level 1
+# test -> enforce Level 1 at >=80%
+# prod -> enforce Level 2 at >=90%, fail on any high+ finding
+#
+# Drift over time is tracked via the retained evidence artifacts and the
+# code-scanning alerts published per environment category.
+
+name: "CIS Audit • Scheduled"
+
+on:
+  schedule:
+    # 06:00 UTC daily — before EU business hours, after nightly maintenance.
+    - cron: "0 6 * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  audit:
+    name: "Audit • ${{ matrix.environment }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: dev
+            benchmark_level: level1-server
+            min_score: 70
+            fail_on: critical
+            report_only: true
+          - environment: test
+            benchmark_level: level1-server
+            min_score: 80
+            fail_on: high
+            report_only: false
+          - environment: prod
+            benchmark_level: level2-server
+            min_score: 90
+            fail_on: high
+            report_only: false
+    uses: ./.github/workflows/_reusable-cis-audit.yml
+    with:
+      environment: ${{ matrix.environment }}
+      audit_scope: all
+      benchmark_level: ${{ matrix.benchmark_level }}
+      min_score: ${{ matrix.min_score }}
+      fail_on: ${{ matrix.fail_on }}
+      report_only: ${{ matrix.report_only }}
+      inventory_tag_filter: "cis_scan=true"
+      runner_labels: '["self-hosted","cis-audit","${{ matrix.environment }}"]'
+      ssh_key_vault: "kv-cis-${{ matrix.environment }}"
+      ssh_key_secret_name: "cis-audit-ssh-key"
+      retention_days: 365
+    secrets: inherit

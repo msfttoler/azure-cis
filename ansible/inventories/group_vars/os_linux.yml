@@ -1,0 +1,17 @@
+# ansible/inventories/group_vars/linux.yml
+#
+# Connection + audit settings for Linux guest-OS targets. Applied to hosts in
+# the `os_linux` keyed group produced by the azure_rm inventory.
+
+---
+ansible_connection: ssh
+ansible_user: "{{ lookup('env', 'CIS_AUDIT_SSH_USER') | default('aziaudit', true) }}"
+ansible_python_interpreter: auto_silent
+
+# Private key materialized from Key Vault by the workflow (ANSIBLE_PRIVATE_KEY_FILE).
+ansible_ssh_private_key_file: "{{ lookup('env', 'ANSIBLE_PRIVATE_KEY_FILE') | default(omit, true) }}"
+
+# Privilege escalation is required for many CIS checks (file perms, auditd, etc.)
+# but remains read-only because audit_only=true.
+ansible_become: true
+ansible_become_method: sudo

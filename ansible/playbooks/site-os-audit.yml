@@ -1,0 +1,83 @@
+# ansible/playbooks/site-os-audit.yml
+#
+# GUEST-OS CIS audit (read-only). Each play binds a CIS benchmark role to the
+# matching `cis_profile_*` inventory group and runs it in audit_only mode, so
+# the ansible-lockdown roles evaluate compliance with goss WITHOUT remediating.
+#
+# Invoked by the reusable workflow as, e.g.:
+#   ansible-playbook site-os-audit.yml --limit cis_profile_rhel9 \
+#     -e audit_only=true -e run_audit=true -e setup_audit=true \
+#     -e fetch_audit_output=true --tags level1-server,audit
+#
+# The audit goss content is pulled from the pinned tarball declared per profile
+# in config/benchmarks.yaml (audit_conf_source).
+
+---
+- name: "CIS audit • RHEL 9"
+  hosts: cis_profile_rhel9
+  gather_facts: true
+  become: true
+  any_errors_fatal: false
+  vars:
+    target_profile: rhel9
+  pre_tasks:
+    - name: Load benchmark pinning
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../config/benchmarks.yaml"
+        name: bm
+      tags: [always]
+    - name: Pin audit content + version for this profile
+      ansible.builtin.set_fact:
+        audit_conf_source: "{{ bm.profiles[target_profile].audit_conf_source }}"
+        benchmark_version: "{{ bm.profiles[target_profile].benchmark_version }}"
+      tags: [always]
+  roles:
+    - role: RHEL9-CIS
+
+- name: "CIS audit • Ubuntu 22.04"
+  hosts: cis_profile_ubuntu22
+  gather_facts: true
+  become: true
+  any_errors_fatal: false
+  vars:
+    target_profile: ubuntu22
+  pre_tasks:
+    - name: Load benchmark pinning
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../config/benchmarks.yaml"
+        name: bm
+      tags: [always]
+    - name: Pin audit content + version for this profile
+      ansible.builtin.set_fact:
+        audit_conf_source: "{{ bm.profiles[target_profile].audit_conf_source }}"
+        benchmark_version: "{{ bm.profiles[target_profile].benchmark_version }}"
+      tags: [always]
+  roles:
+    - role: UBUNTU22-CIS
+
+# ─────────────────────────────────────────────────────────────────────────────
+# EXTENSION (disabled by default): Windows Server 2022.
+# Re-enable by uncommenting the windows2022 profile in config/benchmarks.yaml,
+# the Windows-2022-CIS role in ansible/requirements.yml, and the play below —
+# after providing a goss audit-content source and Windows credentials
+# (see docs/04 §5 and docs/03 §3).
+#
+# - name: "CIS audit • Windows Server 2022"
+#   hosts: cis_profile_windows2022
+#   gather_facts: true
+#   any_errors_fatal: false
+#   vars:
+#     target_profile: windows2022
+#   pre_tasks:
+#     - name: Load benchmark pinning
+#       ansible.builtin.include_vars:
+#         file: "{{ playbook_dir }}/../../config/benchmarks.yaml"
+#         name: bm
+#       tags: [always]
+#     - name: Pin audit content + version for this profile
+#       ansible.builtin.set_fact:
+#         audit_conf_source: "{{ bm.profiles[target_profile].audit_conf_source }}"
+#         benchmark_version: "{{ bm.profiles[target_profile].benchmark_version }}"
+#       tags: [always]
+#   roles:
+#     - role: Windows-2022-CIS

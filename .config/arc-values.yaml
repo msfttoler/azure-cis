@@ -1,0 +1,40 @@
+# .config/arc-values.yaml
+#
+# Helm values for the GitHub Actions Runner Controller (ARC) runner scale set
+# that backs the guest-OS audit. Runners are ephemeral, rootless, and scheduled
+# onto a dedicated AKS node pool inside (or peered to) the workload VNet.
+
+---
+# Ephemeral by design: each job gets a fresh runner pod, destroyed afterwards.
+containerMode:
+  type: "kubernetes"   # rootless, kubernetes-mode work volumes
+
+template:
+  spec:
+    securityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    nodeSelector:
+      agentpool: cisaudit
+    # Keep audit runners off general workloads.
+    tolerations:
+      - key: "workload"
+        operator: "Equal"
+        value: "cis-audit"
+        effect: "NoSchedule"
+    containers:
+      - name: runner
+        # Pin the runner image (avoid mutable :latest). Prefer a digest in prod.
+        image: ghcr.io/actions/actions-runner:2.335.1
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2"
+            memory: "4Gi"
+
+# Scale-to-zero between scheduled audits.
+minRunners: 0
+maxRunners: 10

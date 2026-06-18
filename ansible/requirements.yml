@@ -1,0 +1,41 @@
+# ansible/requirements.yml
+#
+# Pinned Galaxy content. Collections supply the Azure inventory/modules; roles
+# are the *existing* ansible-lockdown CIS benchmarks run in audit-only mode.
+#
+# Pin policy: exact versions only. Bumps flow through Renovate/Dependabot PRs
+# that re-trigger the PR gate, so a benchmark upgrade is reviewed like any code
+# change. Goss audit content is pulled at run time from the matching *-CIS-Audit
+# repository, pinned per profile in config/benchmarks.yaml.
+
+---
+collections:
+  - name: azure.azcollection
+    version: "3.19.0"
+  - name: ansible.posix
+    version: "2.2.0"
+  - name: community.general
+    version: "13.0.1"
+
+roles:
+  # ---- Linux guest-OS CIS benchmarks (audit_only) ----
+  # Pinned to immutable commit SHAs (git tags are mutable). The trailing comment
+  # records the human-readable release; Dependabot/Renovate bumps both.
+  - name: RHEL9-CIS
+    src: https://github.com/ansible-lockdown/RHEL9-CIS.git
+    scm: git
+    version: "b98381fcd8e29b44c466913d81ffb8b8a1a62cb0" # tag 2.2.0 (CIS RHEL 9)
+
+  - name: UBUNTU22-CIS
+    src: https://github.com/ansible-lockdown/UBUNTU22-CIS.git
+    scm: git
+    version: "29757ac18b9aed5a7b56a215292ae2e13dfbeded" # tag 3.0.0 (CIS Ubuntu 22.04)
+
+  # ---- EXTENSION (disabled): Windows Server 2022 ----
+  # No public goss audit-content repo exists for Windows-2022-CIS, and Windows
+  # credential provisioning differs from Linux. Re-enable alongside the
+  # benchmarks.yaml + site-os-audit.yml windows blocks. See docs/04 §5.
+  # - name: Windows-2022-CIS
+  #   src: https://github.com/ansible-lockdown/Windows-2022-CIS.git
+  #   scm: git
+  #   version: "4127ad6c82c6a47b83cb88648e36428cff64eebf" # tag 4.1.0

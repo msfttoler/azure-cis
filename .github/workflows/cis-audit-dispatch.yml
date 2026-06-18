@@ -1,0 +1,59 @@
+# .github/workflows/cis-audit-dispatch.yml
+#
+# On-demand CIS audit with full operator control. Use for ad-hoc investigations,
+# pre-change baselines, or re-running a single plane after remediation.
+
+name: "CIS Audit • On-demand"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        type: choice
+        options: [dev, test, prod]
+        default: dev
+      audit_scope:
+        description: "Which plane(s) to evaluate"
+        type: choice
+        options: [all, guest-os, control-plane]
+        default: all
+      benchmark_level:
+        description: "CIS level / lockdown tag"
+        type: choice
+        options: [level1-server, level2-server, level1-workstation, level2-workstation]
+        default: level1-server
+      target_tags:
+        description: "Extra Ansible tag filter (comma-separated, optional)"
+        type: string
+        default: ""
+      min_score:
+        description: "Minimum overall score (%) to pass"
+        type: string
+        default: "80"
+      fail_on:
+        description: "Highest allowed severity before failing"
+        type: choice
+        options: [none, low, medium, high, critical]
+        default: high
+      report_only:
+        description: "Observability mode (never fail the build)"
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  audit:
+    uses: ./.github/workflows/_reusable-cis-audit.yml
+    with:
+      environment: ${{ inputs.environment }}
+      audit_scope: ${{ inputs.audit_scope }}
+      benchmark_level: ${{ inputs.benchmark_level }}
+      target_tags: ${{ inputs.target_tags }}
+      min_score: ${{ fromJSON(inputs.min_score) }}
+      fail_on: ${{ inputs.fail_on }}
+      report_only: ${{ inputs.report_only }}
+      runner_labels: '["self-hosted","cis-audit","${{ inputs.environment }}"]'
+      ssh_key_vault: "kv-cis-${{ inputs.environment }}"
+    secrets: inherit

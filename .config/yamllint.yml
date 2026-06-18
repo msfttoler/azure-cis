@@ -1,0 +1,17 @@
+# .config/yamllint.yml — relaxed-but-meaningful rules for IaC YAML.
+---
+extends: relaxed
+rules:
+  line-length:
+    max: 200
+    level: warning
+  comments:
+    min-spaces-from-content: 1
+  document-start: disable
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false
+ignore: |
+  ansible/roles/
+  .ansible_factcache/
+  .ansible_invcache/

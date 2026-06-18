@@ -1,0 +1,34 @@
+# ansible/inventories/group_vars/all.yml
+#
+# Defaults applied to every in-scope host. The reusable workflow overrides the
+# audit toggles via -e, but these defaults guarantee read-only behaviour even if
+# the playbook is run by hand.
+
+---
+# ───── Read-only enforcement (defence in depth) ─────
+# audit_only=true makes the ansible-lockdown roles evaluate only; no task that
+# changes state will run. Keep this true for compliance scanning.
+audit_only: true
+run_audit: true
+setup_audit: true
+
+# Pull the per-host goss JSON back to the control node for reporting.
+fetch_audit_output: true
+fetch_audit_output_destination: "{{ lookup('env', 'GITHUB_WORKSPACE') | default(playbook_dir ~ '/../../out', true) }}"
+
+# Goss tuning
+get_audit_binary_method: download
+audit_content: get_url
+audit_run_heavy_tests: false
+audit_max_concurrent: 50
+
+# Do NOT reboot during an audit.
+skip_reboot: true
+change_requires_reboot: false
+
+# Metadata surfaced into every evidence record.
+cis_scan_metadata:
+  environment: "{{ tags['environment'] | default('unknown') }}"
+  profile: "{{ tags['cis_profile'] | default('unprofiled') }}"
+  resource_group: "{{ resource_group | default('unknown') }}"
+  scanned_at: "{{ ansible_date_time.iso8601 | default('') }}"

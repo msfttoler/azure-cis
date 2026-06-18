@@ -1,0 +1,17 @@
+# ansible/constraints.txt
+#
+# Pip constraints pinning the Ansible control plane. Versions are pinned for
+# reproducibility; regenerate with `pip-compile` and enable `--require-hashes`
+# in the setup-ansible composite action for full supply-chain integrity.
+#
+# NOTE: Azure SDK packages required by azure.azcollection are intentionally NOT
+# pinned here — they are installed from the collection's own requirements.txt so
+# that the collection version dictates a compatible SDK matrix.
+
+ansible-core==2.18.6
+ansible-lint==24.12.2
+yamllint==1.35.1
+jmespath==1.0.1
+netaddr==1.3.0
+passlib==1.7.4
+# Azure CLI is provided by the runner image; the azure_rm inventory + login use it.

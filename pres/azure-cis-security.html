@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Azure CIS Continuous Compliance · GitHub Actions + Ansible</title>
+<meta name="description" content="Continuous, read-only CIS compliance for Azure — keyless, attested, and safe to run against production. Built on existing Ansible, orchestrated by GitHub Actions." />
+
+<!--
+  ============================================================================
+  DEVELOPER PRODUCTIVITY INTENSITY GROUP · FY27 SESSION TEMPLATE
+  ============================================================================
+  This is a reusable template for a single Intensity Group session.
+  It is a self-contained HTML deck (no build step to present) that doubles as
+  the source for the PPTX export (see ../pptx-build).
+
+  HOW TO USE
+    1. Copy this file to slides/YYYY-MM-your-topic.html
+    2. Search for "TEMPLATE:" comments and swap in your content.
+    3. Present in any browser. Arrows/space to advance, O for overview,
+       F for fullscreen, digit keys to jump. Add ?print for a clean PDF/export.
+
+  THEMING
+    Only the "THEME LAYER" block in :root changes between the three program
+    variants (Insiders / Insiders Champs / Dev Productivity Intensity Group).
+    Everything else is shared. Do not recolor individual slides by hand.
+  ============================================================================
+-->
+
+<style>
+@font-face{
+  font-family:"Mona Sans";
+  src:url("https://cdn.jsdelivr.net/npm/@fontsource-variable/mona-sans@5.2.8/files/mona-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight:200 900; font-display:swap; font-style:normal;
+}
+@font-face{
+  font-family:"Hubot Sans";
+  src:url("https://cdn.jsdelivr.net/npm/@fontsource-variable/hubot-sans@5.2.8/files/hubot-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight:200 900; font-display:swap; font-style:normal;
+}
+</style>
+
+<style>
+/* ============================================================
+   TOKENS — structural (shared across all three program decks)
+   ============================================================ */
+:root{
+  --ink:#0b0e14;
+  --ink-1:#0d1117;
+  --ink-2:#11151d;
+  --ink-3:#161b22;
+  --line:rgba(240,246,255,.08);
+  --line-2:rgba(240,246,255,.14);
+
+  --fg:#e9eef5;
+  --fg-2:#b3bdca;
+  --fg-3:#9aa4b4;
+  --head:#f4f8ff;
+
+  /* palette swatches — the full set is available to every deck */
+  --blue:#6cb0ff;  --blue-2:#388bfd;  --sky:#56d6e0;
+  --indigo:#a9b6ff; --purple:#b89aff; --violet:#cf9bff;
+  --pink:#f778ba;  --green:#54e08a;   --amber:#e3b341; --red:#ff7b72;
+
+  --maxw:1180px;
+  --pad:clamp(28px,5.2vw,104px);
+  --r:18px;
+
+  --shadow:0 24px 70px -28px rgba(0,0,0,.75);
+  --ease:cubic-bezier(.22,1,.36,1);
+  --ease-soft:cubic-bezier(.33,1,.68,1);
+
+  --serif:"Mona Sans","Inter",system-ui,sans-serif;
+  --disp:"Hubot Sans","Mona Sans","Inter",system-ui,sans-serif;
+  --mono:"SFMono-Regular",ui-monospace,"JetBrains Mono","Cascadia Code",Menlo,monospace;
+
+  /* ==========================================================
+     THEME LAYER — the ONLY block that changes per program deck.
+     Variant: DEV PRODUCTIVITY INTENSITY GROUP (teal -> emerald).
+     ========================================================== */
+  --brand-1:#0f9e8e;   /* gradient start: deep teal */
+  --brand-2:#27c08a;   /* gradient mid:   emerald   */
+  --brand-3:#7ef0b0;   /* gradient end:   mint      */
+
+  --accent:#34d0a0;        /* primary accent: kickers, dots, default icons */
+  --accent-2:#7ef0b0;      /* secondary accent for two-tone fills          */
+  --accent-ink:#04140f;    /* text on an accent-filled chip/avatar         */
+  --accent-ring:rgba(52,208,160,.16);
+  --accent-wash:rgba(52,208,160,.06);
+  /* presenter avatar quartet — distinct people, harmonized to the theme */
+  --p1:#34d0a0; --p2:#2bb6c8; --p3:#7ee0a0; --p4:#5ec0e8;
+  --k2:#54e08a; --k3:#56d6e0;  /* secondary kicker accents, in-family */
+
+  --glow-1:rgba(15,158,142,.32);  /* ambient mesh blobs */
+  --glow-2:rgba(39,192,138,.28);
+  --glow-3:rgba(120,230,176,.20);
+  --bg-top:#103029;        /* tint at the top of the ambient backdrop */
+
+  --grad-brand:linear-gradient(118deg,var(--brand-1) 0%,var(--brand-2) 48%,var(--brand-3) 100%);
+  --grad-soft:linear-gradient(118deg,#3fd8a8 0%,#7ef0b0 55%,#a9f7c8 100%);
+  --program:"Continuous Audit";
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--serif);
+  background:var(--ink);
+  color:var(--fg);
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  font-variant-numeric:tabular-nums;
+}
+a{color:inherit}
+
+/* ============================================================
+   Ambient background  (gradient hero + drifting mesh + stars)
+   ============================================================ */
+.bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:
+  radial-gradient(150% 120% at 50% -20%, var(--bg-top) 0%, #0e1320 42%, var(--ink) 78%);}
+.bg .mesh{position:absolute;inset:-20%;filter:blur(8px);opacity:.9;mix-blend-mode:screen}
+.mesh.m1{background:radial-gradient(38% 38% at 18% 30%, var(--glow-1), transparent 70%);animation:drift1 26s var(--ease-soft) infinite alternate}
+.mesh.m2{background:radial-gradient(40% 40% at 82% 22%, var(--glow-2), transparent 70%);animation:drift2 31s var(--ease-soft) infinite alternate}
+.mesh.m3{background:radial-gradient(46% 46% at 60% 96%, var(--glow-3), transparent 70%);animation:drift3 36s var(--ease-soft) infinite alternate}
+@keyframes drift1{to{transform:translate3d(7%,5%,0) scale(1.12)}}
+@keyframes drift2{to{transform:translate3d(-6%,8%,0) scale(1.14)}}
+@keyframes drift3{to{transform:translate3d(4%,-6%,0) scale(1.1)}}
+.bg .grain{position:absolute;inset:0;opacity:.05;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/></svg>");mix-blend-mode:overlay}
+.bg .vign{position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(0,0,0,.55) 100%)}
+.stars{position:absolute;inset:0}
+.star{position:absolute;width:2px;height:2px;border-radius:50%;background:#cfe0ff;opacity:.0;
+  box-shadow:0 0 6px 1px rgba(160,196,255,.7);animation:tw var(--dur,4s) ease-in-out var(--delay,0s) infinite}
+@keyframes tw{0%,100%{opacity:.08;transform:scale(.7)}50%{opacity:.85;transform:scale(1.15)}}
+
+/* ============================================================
+   Deck + slide engine
+   ============================================================ */
+.deck{position:fixed;inset:0;z-index:1}
+.slide{
+  position:absolute;inset:0;
+  display:grid;grid-template-rows:1fr;
+  padding:clamp(54px,7vh,86px) var(--pad) clamp(64px,8vh,92px);
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateY(18px) scale(.992);
+  transition:opacity .62s var(--ease), transform .62s var(--ease), visibility 0s linear .62s;
+  will-change:opacity,transform;
+}
+.slide.active{opacity:1;visibility:visible;pointer-events:auto;transform:none;transition:opacity .62s var(--ease), transform .62s var(--ease), visibility 0s}
+.slide.prev{transform:translateY(-14px) scale(.992)}
+.slide .wrap{width:100%;max-width:var(--maxw);margin:0 auto;align-self:center}
+.slide.center .wrap{text-align:center}
+
+/* reveal-on-active */
+[data-reveal]{opacity:0;transform:translateY(16px);transition:opacity .66s var(--ease), transform .66s var(--ease)}
+.slide.active [data-reveal]{opacity:1;transform:none;transition-delay:calc(var(--i,0)*70ms + 90ms)}
+[data-reveal="left"]{transform:translateX(-22px)}
+[data-reveal="scale"]{transform:scale(.9)}
+.slide.active [data-reveal="left"],.slide.active [data-reveal="scale"]{transform:none}
+
+/* ============================================================
+   Typography primitives
+   ============================================================ */
+.kicker{display:inline-flex;align-items:center;gap:10px;font-family:var(--mono);
+  font-size:clamp(11px,1.05vw,13px);letter-spacing:.26em;text-transform:uppercase;color:var(--accent);
+  font-weight:600}
+.kicker .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-ring);animation:pulse 2.6s var(--ease) infinite}
+.kicker.k2{color:var(--k2)} .kicker.k2 .dot{background:var(--k2);box-shadow:0 0 0 4px color-mix(in srgb,var(--k2) 18%,transparent)}
+.kicker.k3{color:var(--k3)} .kicker.k3 .dot{background:var(--k3);box-shadow:0 0 0 4px color-mix(in srgb,var(--k3) 18%,transparent)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+h1,h2,h3{font-family:var(--disp);color:var(--head);font-weight:760;letter-spacing:-.022em;line-height:1.02}
+.display{font-size:clamp(46px,8.4vw,104px);font-weight:800;letter-spacing:-.035em;line-height:.96}
+.h2{font-size:clamp(34px,5.1vw,66px);line-height:1.0;margin:0;text-wrap:balance}
+.h3{font-size:clamp(20px,2.3vw,30px);font-weight:680;letter-spacing:-.015em}
+.lead{font-size:clamp(17px,1.75vw,23px);line-height:1.5;color:var(--fg-2);max-width:60ch;font-weight:380}
+.eq{color:var(--head);font-weight:560}
+.grad{background:var(--grad-soft);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tint{color:var(--accent)} .tint-v{color:var(--violet)} .tint-g{color:var(--green)} .tint-p{color:var(--pink)} .tint-a{color:var(--amber)}
+
+.rule{height:1px;background:linear-gradient(90deg,var(--line-2),transparent);border:0;margin:0}
+
+/* chips / pills */
+.chip{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border:1px solid var(--line-2);
+  border-radius:999px;font-size:13px;color:var(--fg-2);background:rgba(255,255,255,.02);font-weight:480}
+.chip svg{width:15px;height:15px}
+.lead-chip{display:inline-flex;align-items:center;gap:10px;padding:8px 14px 8px 8px;border-radius:999px;
+  border:1px solid var(--line-2);background:rgba(255,255,255,.03);font-size:14px;color:var(--fg);font-weight:520}
+.lead-chip .av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-family:var(--disp);
+  font-size:12px;font-weight:800;color:var(--accent-ink)}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;font-family:var(--mono);
+  font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:600}
+.pill.core{background:rgba(84,224,138,.12);color:var(--green);border:1px solid rgba(84,224,138,.3)}
+.pill.evolve{background:rgba(108,176,255,.12);color:var(--blue);border:1px solid rgba(108,176,255,.3)}
+.pill.strat{background:rgba(184,154,255,.12);color:var(--purple);border:1px solid rgba(184,154,255,.3)}
+.pill.mature{background:rgba(227,179,65,.12);color:var(--amber);border:1px solid rgba(227,179,65,.3)}
+.pill.new{background:rgba(207,155,255,.12);color:var(--violet);border:1px solid rgba(207,155,255,.32)}
+
+/* ============================================================
+   Cover (slide 1)
+   ============================================================ */
+.cover .wrap{display:grid;justify-items:center;gap:26px;text-align:center}
+.mascot{width:96px;height:96px;filter:drop-shadow(0 14px 40px var(--glow-1));animation:float 6s var(--ease-soft) infinite alternate}
+@keyframes float{to{transform:translateY(-12px)}}
+.cover .eyebrow{font-family:var(--mono);font-size:clamp(12px,1.2vw,14px);letter-spacing:.32em;text-transform:uppercase;color:var(--fg-2)}
+.cover h1{font-size:clamp(48px,9.4vw,120px);font-weight:800;letter-spacing:-.04em;line-height:.92}
+.cover .tagline{font-family:var(--disp);font-size:clamp(20px,3.2vw,40px);font-weight:300;color:var(--fg);letter-spacing:-.02em}
+.cover .tagline b{font-weight:760;color:var(--head)}
+.cover .sub{max-width:56ch;font-size:clamp(16px,1.7vw,21px);color:var(--fg-2);line-height:1.5}
+.cover .meta{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+
+/* ============================================================
+   Layout helpers
+   ============================================================ */
+.split{display:grid;grid-template-columns:1.04fr .96fr;gap:clamp(28px,4vw,72px);align-items:center}
+.split.top{align-items:start}
+.stack{display:grid;gap:22px}
+.stack-sm{display:grid;gap:13px}
+.head-block{display:grid;gap:18px;max-width:64ch}
+.eyebrow-row{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+
+/* agenda (slide 2) */
+.agenda{display:grid;gap:0;border-top:1px solid var(--line);margin-top:6px}
+.aitem{display:grid;grid-template-columns:auto 1fr auto;gap:clamp(16px,2.6vw,40px);align-items:center;
+  padding:clamp(14px,2.05vh,23px) 4px;border-bottom:1px solid var(--line);transition:background .3s}
+.aitem:hover{background:linear-gradient(90deg,var(--accent-wash),transparent)}
+.aitem .an{font-family:var(--disp);font-size:clamp(22px,2.7vw,36px);font-weight:800;color:var(--accent);opacity:.9;line-height:1;min-width:1.3em}
+.aitem .at{display:grid;gap:3px;min-width:0}
+.aitem .at b{font-family:var(--disp);font-size:clamp(17px,1.95vw,24px);color:var(--head);font-weight:680;letter-spacing:-.012em;line-height:1.1}
+.aitem .at span{font-size:clamp(13px,1.45vw,16.5px);color:var(--fg-2);line-height:1.4}
+.aitem .am{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-3);justify-self:end;white-space:nowrap}
+
+/* value panels (slide 3) */
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.panel{border:1px solid var(--line-2);border-radius:var(--r);padding:clamp(20px,2.5vw,30px);background:
+  linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.012));position:relative;overflow:hidden}
+.panel::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--grad-brand);opacity:.9}
+.panel.b::before{background:linear-gradient(90deg,var(--violet),var(--pink))}
+.panel h3{font-size:clamp(17px,1.9vw,22px);margin-bottom:4px}
+.panel .who{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--fg-3);margin-bottom:16px}
+.panel ul{list-style:none;display:grid;gap:11px}
+.panel li{display:flex;gap:11px;align-items:flex-start;font-size:clamp(14px,1.5vw,17px);color:var(--fg-2);line-height:1.4}
+.panel li svg{width:18px;height:18px;flex:none;margin-top:2px;color:var(--accent)}
+.panel.b li svg{color:var(--pink)}
+.panel-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.panel-grid-3 .panel{display:grid;gap:10px;align-content:start;padding:clamp(22px,2.7vw,32px)}
+.panel-grid-3 .panel p{color:var(--fg-2);font-size:clamp(13.5px,1.45vw,16px);line-height:1.45;margin-top:2px}
+.panel .pic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--accent-ring);border:1px solid var(--line-2);margin-bottom:6px}
+.panel .pic svg{width:22px;height:22px;color:var(--accent)}
+.note{margin-top:8px;font-size:clamp(15px,1.7vw,20px);color:var(--fg);text-align:center;font-weight:380}
+.note b{color:var(--head);font-weight:680}
+
+/* metric / numbers (slide 4) */
+.num{font-family:var(--disp);font-weight:780;letter-spacing:-.03em;line-height:.92;color:var(--head)}
+.hero-nums{display:grid;grid-template-columns:1fr 1fr;gap:clamp(18px,2.4vw,30px);margin-bottom:26px}
+.hero-stat{border:1px solid var(--line-2);border-radius:var(--r);padding:clamp(20px,2.6vw,32px);position:relative;overflow:hidden;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--brand-1) 16%,transparent),color-mix(in srgb,var(--brand-2) 6%,transparent) 60%,transparent)}
+.hero-stat.v{background:linear-gradient(160deg,color-mix(in srgb,var(--brand-2) 18%,transparent),color-mix(in srgb,var(--brand-3) 6%,transparent) 60%,transparent)}
+.hero-stat .num{font-size:clamp(44px,6.6vw,86px)}
+.hero-stat .cap{margin-top:8px;color:var(--fg-2);font-size:clamp(14px,1.5vw,18px);max-width:34ch}
+.hero-stat .spark{position:absolute;right:-10px;bottom:-10px;width:130px;height:130px;border-radius:50%;
+  background:radial-gradient(circle,var(--glow-1),transparent 70%);filter:blur(6px)}
+.mini-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.mini{border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px;background:rgba(255,255,255,.015)}
+.mini .num{font-size:clamp(26px,3vw,40px)}
+.mini .lab{margin-top:6px;font-size:12.5px;color:var(--fg-3);line-height:1.35}
+.delta{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--green);letter-spacing:.04em}
+
+/* the loop / flow (slide 5) */
+.loop{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(14px,2vw,30px);align-items:stretch;position:relative;margin-top:8px}
+.node{border:1px solid var(--line-2);border-radius:var(--r);padding:clamp(20px,2.4vw,30px);background:
+  linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.01));position:relative;display:grid;gap:10px;align-content:start}
+.node .step{font-family:var(--mono);font-size:11px;letter-spacing:.18em;color:var(--fg-3);text-transform:uppercase}
+.node .ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--accent-ring);border:1px solid var(--line-2)}
+.node .ic svg{width:22px;height:22px;color:var(--accent)}
+.node:nth-child(2) .ic svg{color:var(--accent-2)} .node:nth-child(3) .ic svg{color:var(--k3)}
+.node h3{font-size:clamp(18px,2vw,25px)}
+.node p{color:var(--fg-2);font-size:clamp(13.5px,1.45vw,16.5px);line-height:1.45}
+.node .conn{position:absolute;right:calc(-1*clamp(14px,2vw,30px)/2 - 9px);top:50%;transform:translateY(-50%);z-index:3;color:var(--accent);width:20px;height:20px}
+.node:last-child .conn{display:none}
+.loop-back{display:flex;align-items:center;gap:12px;justify-content:center;margin-top:18px;color:var(--fg-3);font-size:13.5px;font-family:var(--mono);letter-spacing:.04em}
+.loop-back svg{width:20px;height:20px;color:var(--k3)}
+
+/* before/after bars (slide 6) */
+.compare{display:grid;gap:22px;margin-top:6px}
+.bar-row{display:grid;gap:10px}
+.bar-row .bl{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--fg-2)}
+.bar-row .bl b{font-family:var(--disp);font-size:clamp(20px,2.4vw,30px);color:var(--head);font-weight:780}
+.track{height:16px;border-radius:999px;background:rgba(255,255,255,.05);overflow:hidden;border:1px solid var(--line)}
+.fill{height:100%;border-radius:999px;width:0;transition:width 1.2s var(--ease) .25s}
+.fill.base{background:linear-gradient(90deg,#30435f,#3d5882)}
+.fill.now{background:var(--grad-brand)}
+.callout{display:flex;gap:12px;align-items:flex-start;margin-top:6px;padding:14px 18px;border:1px solid var(--line-2);border-radius:14px;
+  background:linear-gradient(110deg,var(--accent-wash),transparent);font-size:clamp(14px,1.5vw,17px);color:var(--fg-2);line-height:1.45}
+.callout svg{width:21px;height:21px;color:var(--accent);flex:none;margin-top:1px}
+.callout b{color:var(--head);font-weight:640}
+
+/* live demo (slide 7) */
+.demo .wrap{display:grid;justify-items:center;gap:24px;text-align:center}
+.demo .play{width:clamp(96px,11vw,124px);height:clamp(96px,11vw,124px);border-radius:50%;display:grid;place-items:center;
+  background:var(--grad-brand);box-shadow:0 22px 60px -18px var(--glow-2);position:relative;color:#fff}
+.demo .play svg{width:42%;height:42%;margin-left:6%}
+.demo .play::after{content:"";position:absolute;inset:-16px;border-radius:50%;background:radial-gradient(circle,var(--glow-2),transparent 66%);filter:blur(10px);z-index:-1;animation:pulse 3s var(--ease) infinite}
+.demo h2{font-size:clamp(38px,6.4vw,84px)}
+.demo .watch{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:62ch;margin-top:4px}
+.demo .watch .chip{font-family:var(--mono);font-size:12px;letter-spacing:.02em}
+.demo .watch .chip .d{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+
+/* numbered takeaway rows (slide 8) */
+.rows{display:grid;gap:0;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:54px 1fr 1fr;gap:clamp(16px,2.4vw,40px);align-items:center;
+  padding:clamp(14px,2vh,22px) 4px;border-bottom:1px solid var(--line)}
+.row .n{font-family:var(--disp);font-size:clamp(20px,2.2vw,28px);font-weight:800;color:var(--brand-1);opacity:.9}
+.row .p{color:var(--head);font-weight:560;font-size:clamp(15px,1.6vw,20px)}
+.row .r{color:var(--fg-2);font-size:clamp(15px,1.55vw,19px);position:relative;padding-left:26px}
+.row .r::before{content:"";position:absolute;left:0;top:.62em;width:14px;height:2px;border-radius:2px;background:var(--grad-soft)}
+.row:hover{background:linear-gradient(90deg,var(--accent-wash),transparent)}
+.rows.airy .row{padding:clamp(20px,3.2vh,36px) 4px}
+
+/* presenters / leads grid (slide 9) */
+.leads{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:8px}
+.leadcard{border:1px solid var(--line-2);border-radius:16px;padding:32px 22px;background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01));
+  display:grid;gap:14px;justify-items:center;text-align:center;position:relative;overflow:hidden;transition:transform .4s var(--ease),border-color .4s}
+.leadcard:hover{transform:translateY(-6px);border-color:var(--line-2)}
+.leadcard .av{width:64px;height:64px;border-radius:18px;display:grid;place-items:center;font-family:var(--disp);font-weight:800;font-size:23px;color:var(--accent-ink)}
+.leadcard h3{font-size:clamp(16px,1.6vw,20px);line-height:1.1}
+.leadcard .ws{font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--fg-3);line-height:1.5}
+.leadcard .edge{position:absolute;left:0;right:0;top:0;height:3px}
+.leads.trio{grid-template-columns:repeat(3,1fr);gap:18px}
+.leads.trio .leadcard{padding:36px 26px;gap:16px}
+.leads.trio .leadcard .av{width:68px;height:68px;font-size:25px}
+
+/* resource board (slide 10) */
+.board{display:grid;gap:0;border-top:1px solid var(--line)}
+.mline{display:grid;grid-template-columns:240px 1fr 130px;gap:clamp(14px,2vw,28px);align-items:center;
+  padding:clamp(11px,1.7vh,17px) 6px;border-bottom:1px solid var(--line);transition:background .3s}
+.mline:hover{background:linear-gradient(90deg,var(--accent-wash),transparent)}
+.mline .mn{display:flex;align-items:center;gap:12px}
+.mline .mn .mi{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.04);border:1px solid var(--line);flex:none}
+.mline .mn .mi svg{width:18px;height:18px;color:var(--accent)}
+.mline .mn b{font-size:clamp(14px,1.5vw,17px);color:var(--head);font-weight:620;letter-spacing:-.01em}
+.mline .mc{color:var(--fg-2);font-size:clamp(13px,1.4vw,16px);line-height:1.35}
+.mline .ms{justify-self:end}
+.mline .ms .link{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--accent);white-space:nowrap}
+
+/* the ask (slide 11) */
+.ask{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(26px,4vw,60px);align-items:start}
+.ask .col-label{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--fg-3);margin-bottom:4px}
+.ask .commit{display:grid;gap:14px}
+.commit .ci{display:flex;gap:13px;align-items:center;font-size:clamp(15px,1.6vw,19px);color:var(--fg)}
+.commit .ci .b{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--grad-brand);color:#fff;flex:none}
+.commit .ci .b svg{width:18px;height:18px}
+.commit .ci b{color:var(--head)}
+.opps{display:grid;gap:11px}
+.opp{display:flex;gap:12px;align-items:flex-start;padding:13px 16px;border:1px solid var(--line-2);border-radius:13px;
+  background:rgba(255,255,255,.02);font-size:clamp(13.5px,1.45vw,16px);color:var(--fg-2)}
+.opp svg{width:18px;height:18px;color:var(--k3);flex:none;margin-top:2px}
+.opp b{color:var(--head);font-weight:620}
+
+/* close (slide 12) */
+.close .wrap{display:grid;justify-items:center;gap:26px;text-align:center}
+.close h1{font-size:clamp(46px,9vw,120px);font-weight:800;letter-spacing:-.04em;line-height:.94;color:var(--head);text-wrap:balance}
+
+/* ============================================================
+   Chrome  (progress, counter, chapter, hint, nav zones)
+   ============================================================ */
+.progress{position:fixed;left:0;top:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(0);
+  background:var(--grad-brand);z-index:40;transition:transform .5s var(--ease);box-shadow:0 0 14px var(--glow-2)}
+.brandmark{position:fixed;left:var(--pad);bottom:26px;z-index:30;display:flex;align-items:center;gap:9px;color:var(--fg-3);
+  font-size:12.5px;font-weight:560;letter-spacing:.01em}
+.brandmark svg{width:18px;height:18px;color:var(--accent)}
+.chapter{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;z-index:30;font-family:var(--mono);
+  font-size:11.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--fg-3)}
+.counter{position:fixed;right:var(--pad);bottom:24px;z-index:30;font-family:var(--mono);font-size:12.5px;color:var(--fg-3);
+  display:flex;align-items:center;gap:8px}
+.counter b{color:var(--fg);font-weight:600}
+.hint{position:fixed;right:var(--pad);top:22px;z-index:30;font-family:var(--mono);font-size:11px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--fg-3);opacity:0;transition:opacity .55s var(--ease);pointer-events:none;display:flex;gap:14px}
+body.show-ui .hint{opacity:.66}
+.hint kbd{border:1px solid var(--line-2);border-radius:5px;padding:1px 6px;color:var(--fg-2);font-family:var(--mono)}
+.navzone{position:fixed;top:0;bottom:0;width:22%;z-index:20;cursor:pointer}
+.navzone.left{left:0}.navzone.right{right:0;width:30%}
+@media(hover:none){.navzone{display:none}}
+
+/* overview grid */
+.deck.overview{overflow:auto;background:rgba(0,0,0,.4);padding:40px;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;align-content:start;inset:0}
+.deck.overview .slide{position:relative;inset:auto;opacity:1;visibility:visible;pointer-events:auto;transform:none;
+  height:200px;border:1px solid var(--line-2);border-radius:12px;overflow:hidden;padding:18px;cursor:pointer;transition:border-color .3s,transform .3s}
+.deck.overview .slide *{animation:none!important}
+.deck.overview .slide:hover{border-color:var(--brand-1);transform:translateY(-3px)}
+.deck.overview .slide .wrap{transform:scale(.5);transform-origin:top left;width:200%}
+.deck.overview [data-reveal]{opacity:1!important;transform:none!important}
+
+/* reduced motion + static screenshot mode */
+.static .slide{position:relative;inset:auto;opacity:1;visibility:visible;transform:none;pointer-events:auto;min-height:100vh;page-break-after:always}
+.static [data-reveal]{opacity:1!important;transform:none!important}
+.static .bg .mesh,.static .star{animation:none!important}
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.18s!important}
+}
+
+.num.tint{color:var(--accent)} .num.tint-g{color:var(--green)} .num.tint-v{color:var(--violet)} .num.tint-p{color:var(--pink)} .num.tint-a{color:var(--amber)}
+
+/* responsive */
+@media (max-width:980px){
+  .split,.ask{grid-template-columns:1fr}
+  .panels,.panel-grid-3{grid-template-columns:1fr}
+  .leads{grid-template-columns:repeat(2,1fr)}
+  .hero-nums{grid-template-columns:1fr}
+  .mini-grid{grid-template-columns:repeat(2,1fr)}
+  .loop{grid-template-columns:1fr}
+  .node .conn{display:none}
+  .mline{grid-template-columns:1fr;gap:8px}
+  .mline .ms{justify-self:start}
+  .aitem{grid-template-columns:auto 1fr}.aitem .am{display:none}
+  .row{grid-template-columns:36px 1fr;}.row .r{grid-column:2}
+  .hint{display:none}
+}
+</style>
+</head>
+<body>
+
+<div class="bg" aria-hidden="true">
+  <div class="mesh m1"></div><div class="mesh m2"></div><div class="mesh m3"></div>
+  <div class="stars" id="stars"></div>
+  <div class="grain"></div>
+  <div class="vign"></div>
+</div>
+
+<div class="progress" id="progress" aria-hidden="true"></div>
+
+<main class="deck" id="deck">
+
+  <!-- ========================================================================
+       1 · COVER   TEMPLATE: session title, tagline, abstract, date/track chips
+       ======================================================================== -->
+  <section class="slide cover center active" data-chapter="Azure CIS">
+    <div class="wrap">
+      <svg class="mascot" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Compliance shield">
+        <circle cx="40" cy="40" r="38" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.12)"/>
+        <path d="M40 15l17 6.4v12.8C57 46 49.4 54 40 57.6 30.6 54 23 46 23 34.2V21.4z" fill="rgba(126,240,176,.05)" stroke="url(#shieldgrad)" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M30.5 40.2l6.6 6.6L51 33" stroke="#7ef0b0" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <defs>
+          <linearGradient id="shieldgrad" x1="23" y1="15" x2="57" y2="58" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#0f9e8e"/><stop offset="0.5" stop-color="#27c08a"/><stop offset="1" stop-color="#7ef0b0"/>
+          </linearGradient>
+        </defs>
+      </svg>
+      <div class="eyebrow" data-reveal style="--i:0">Azure CIS Compliance · Continuous Assurance</div>
+      <h1 data-reveal style="--i:1">Audit everything.<br><span class="grad">Change nothing.</span></h1>
+      <div class="tagline" data-reveal style="--i:2">Continuous CIS compliance for Azure, <b>proven on every run.</b></div>
+      <p class="sub" data-reveal style="--i:3">From a point-in-time scramble to always-on, attested assurance — built on your existing Ansible, orchestrated by GitHub Actions, and read-only by construction.</p>
+      <div class="meta" data-reveal style="--i:4">
+        <span class="chip">Technical Deep Dive</span>
+        <span class="chip">Read-only · Keyless · Attested</span>
+        <span class="chip">CIS Benchmarks for Azure</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       2 · AGENDA   TEMPLATE: 4-5 beats for the session, with rough timings
+       ======================================================================== -->
+  <section class="slide" data-chapter="Agenda">
+    <div class="wrap stack">
+      <div class="head-block">
+        <div class="kicker" data-reveal style="--i:0"><span class="dot"></span>Agenda</div>
+        <h2 class="h2" data-reveal style="--i:1">What we'll cover today</h2>
+      </div>
+      <div class="agenda">
+        <div class="aitem" data-reveal style="--i:2"><div class="an">01</div><div class="at"><b>The problem</b><span>Why &ldquo;are we compliant?&rdquo; is so hard to answer with confidence today.</span></div><div class="am">8 min</div></div>
+        <div class="aitem" data-reveal style="--i:3"><div class="an">02</div><div class="at"><b>The architecture</b><span>Two compliance planes, one schema, and zero write access to your estate.</span></div><div class="am">12 min</div></div>
+        <div class="aitem" data-reveal style="--i:4"><div class="an">03</div><div class="at"><b>Live audit</b><span>Watch a real run go from OIDC login to a signed Security-tab alert.</span></div><div class="am">15 min</div></div>
+        <div class="aitem" data-reveal style="--i:5"><div class="an">04</div><div class="at"><b>Proof &amp; guardrails</b><span>Scoring, gating, time-boxed waivers, and an attested evidence bundle.</span></div><div class="am">12 min</div></div>
+        <div class="aitem" data-reveal style="--i:6"><div class="an">05</div><div class="at"><b>Rollout &amp; the ask</b><span>Your path to a green nightly audit, and the next three moves.</span></div><div class="am">8 min</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       3 · CONTEXT / WHY   TEMPLATE: the hook + three reasons it matters
+       ======================================================================== -->
+  <section class="slide" data-chapter="Context">
+    <div class="wrap stack">
+      <div class="head-block">
+        <div class="kicker" data-reveal style="--i:0"><span class="dot"></span>Context</div>
+        <h2 class="h2" data-reveal style="--i:1">Why this matters <span class="grad">now</span></h2>
+        <p class="lead" data-reveal style="--i:2">Auditors ask one question: &ldquo;Are we compliant &mdash; and can you prove it?&rdquo; Today that answer is manual, stale the moment it&rsquo;s written, and risky to even gather.</p>
+      </div>
+      <div class="panel-grid-3">
+        <div class="panel" data-reveal style="--i:3">
+          <div class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg></div>
+          <h3>The shift</h3>
+          <p>Cloud estates change by the hour. A quarterly screenshot audit is out of date before the meeting ends &mdash; drift is the default state now.</p>
+        </div>
+        <div class="panel" data-reveal style="--i:4">
+          <div class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h7l-1 8 10-12h-7z"/></svg></div>
+          <h3>The friction</h3>
+          <p>Proving CIS posture means hand-run scripts, shared credentials, and a spreadsheet nobody fully trusts. The audit itself can put production at risk.</p>
+        </div>
+        <div class="panel" data-reveal style="--i:5">
+          <div class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0"/></svg></div>
+          <h3>The unlock</h3>
+          <p>Continuous, read-only checks that emit signed evidence on every run &mdash; so &ldquo;compliant&rdquo; becomes a fact you hand an auditor, not a hope you defend.</p>
+        </div>
+      </div>
+      <p class="note" data-reveal style="--i:6">In one line: <b>you can&rsquo;t secure what you only check once &mdash; and can&rsquo;t prove what you can&rsquo;t attest.</b></p>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       4 · BY THE NUMBERS   TEMPLATE: 2 hero stats + 4 supporting metrics
+       data-count animates the number; data-prefix / data-suffix optional.
+       ======================================================================== -->
+  <section class="slide" data-chapter="By the Numbers">
+    <div class="wrap stack">
+      <div class="head-block">
+        <div class="kicker k2" data-reveal style="--i:0"><span class="dot"></span>The Surface</div>
+        <h2 class="h2" data-reveal style="--i:1">One report, the whole estate</h2>
+      </div>
+      <div class="hero-nums">
+        <div class="hero-stat" data-reveal style="--i:2">
+          <div class="num"><span data-count="412">0</span></div>
+          <div class="cap">CIS checks evaluated on a single prod run &mdash; cloud control plane and guest OS, merged into one score.</div>
+          <div class="spark"></div>
+        </div>
+        <div class="hero-stat v" data-reveal style="--i:3">
+          <div class="num"><span data-count="100" data-suffix="%">0</span></div>
+          <div class="cap">of cloud access is short-lived OIDC &mdash; there&rsquo;s no standing secret to steal, leak, or rotate.</div>
+          <div class="spark" style="background:radial-gradient(circle,var(--glow-2),transparent 70%)"></div>
+        </div>
+      </div>
+      <div class="mini-grid">
+        <div class="mini" data-reveal style="--i:4"><div class="num"><span data-count="2">0</span></div><div class="lab">compliance planes, one normalized schema</div></div>
+        <div class="mini" data-reveal style="--i:5"><div class="num"><span data-count="10">0</span></div><div class="lab">third-party actions, all pinned to commit SHAs</div></div>
+        <div class="mini" data-reveal style="--i:6"><div class="num"><span data-count="365">0</span></div><div class="lab">days of signed, attested evidence retained</div></div>
+        <div class="mini" data-reveal style="--i:7"><div class="num"><span data-count="1" data-prefix="&lt;" data-suffix=" day">0</span></div><div class="lab">to acknowledge a critical finding (SLO)</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       5 · THE FLOW   TEMPLATE: a 3-step architecture / process loop
+       ======================================================================== -->
+  <section class="slide" data-chapter="How It Works">
+    <div class="wrap stack">
+      <div class="head-block">
+        <div class="kicker" data-reveal style="--i:0"><span class="dot"></span>How It Works</div>
+        <h2 class="h2" data-reveal style="--i:1">Two planes, one loop</h2>
+        <p class="lead" data-reveal style="--i:2">Strip it to the essential pipeline: discover what&rsquo;s in scope, assess it read-only across both planes, and prove the result &mdash; safely, on every run.</p>
+      </div>
+      <div class="loop">
+        <div class="node" data-reveal style="--i:3">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg></div>
+          <div class="step">Step 01</div>
+          <h3>Discover</h3>
+          <p>OIDC login, then a tag-scoped Azure inventory finds exactly what&rsquo;s in scope &mdash; no agents, no standing access, nothing assumed.</p>
+          <svg class="conn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+        </div>
+        <div class="node" data-reveal style="--i:4">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+          <div class="step">Step 02</div>
+          <h3>Assess</h3>
+          <p>Two read-only engines run in parallel: Ansible-lockdown audits inside each VM, allow-listed Azure CLI reads sweep the cloud. Neither can change a thing.</p>
+          <svg class="conn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+        </div>
+        <div class="node" data-reveal style="--i:5">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/></svg></div>
+          <div class="step">Step 03</div>
+          <h3>Prove</h3>
+          <p>One normalized report becomes a score, a gate, de-duplicated Security-tab alerts, and a signed, attested evidence bundle.</p>
+        </div>
+      </div>
+      <div class="loop-back" data-reveal style="--i:6">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4"/></svg>
+        Every night and every PR. Each run is the new baseline &mdash; drift has nowhere to hide.
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       6 · DEEP DIVE   TEMPLATE: before/after, results, or comparison bars
+       data-w sets each bar's fill width (0-100).
+       ======================================================================== -->
+  <section class="slide" data-chapter="Deep Dive">
+    <div class="wrap split top">
+      <div class="stack">
+        <div class="kicker k3" data-reveal style="--i:0"><span class="dot"></span>Deep Dive</div>
+        <h2 class="h2" data-reveal style="--i:1">From a snapshot<br>to <span class="grad">continuous proof</span></h2>
+        <p class="lead" data-reveal style="--i:2">The win isn&rsquo;t a faster scan. It&rsquo;s that &ldquo;compliant&rdquo; stops being a quarterly snapshot and becomes a signed fact on every run &mdash; safe to gather against production.</p>
+        <div class="callout" data-reveal style="--i:3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span><b>Safe by construction.</b> Every guest-OS run is audit-only; every cloud query is an allow-listed read. The audit can never change what it&rsquo;s auditing.</span>
+        </div>
+      </div>
+      <div class="compare">
+        <div class="bar-row" data-reveal style="--i:3">
+          <div class="bl"><span>Before &middot; manual evidence gathering</span><b><span data-count="8">0</span> hrs</b></div>
+          <div class="track"><div class="fill base" data-w="64"></div></div>
+        </div>
+        <div class="bar-row" data-reveal style="--i:4">
+          <div class="bl"><span>After &middot; automated on every run</span><b><span data-count="9" data-suffix=" min">0</span> <span class="delta">-98%</span></b></div>
+          <div class="track"><div class="fill now" data-w="100"></div></div>
+        </div>
+        <div class="bar-row" data-reveal style="--i:5">
+          <div class="bl"><span>Findings traceable to a signed bundle</span><b><span data-count="100" data-suffix="%">0</span></b></div>
+          <div class="track"><div class="fill now" data-w="100" style="background:linear-gradient(90deg,var(--brand-2),var(--brand-3))"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       7 · LIVE DEMO   TEMPLATE: the moment. Set what they'll watch for.
+       ======================================================================== -->
+  <section class="slide demo center" data-chapter="Demo">
+    <div class="wrap">
+      <div class="play" data-reveal="scale" style="--i:0">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </div>
+      <div class="kicker" data-reveal style="--i:1"><span class="dot"></span>Live Demo</div>
+      <h2 class="h2" data-reveal style="--i:2">Let&rsquo;s run a live audit</h2>
+      <p class="lead" data-reveal style="--i:3;margin:0 auto;text-align:center">A real run against a dev subscription &mdash; from OIDC login to a signed finding in the Security tab. Watch what it does, and what it refuses to do.</p>
+      <div class="watch" data-reveal style="--i:4">
+        <span class="chip"><span class="d"></span>OIDC login &mdash; no secret in sight</span>
+        <span class="chip"><span class="d"></span>Read-only Azure CLI + Ansible audit</span>
+        <span class="chip"><span class="d"></span>A failing control as a SARIF alert</span>
+        <span class="chip"><span class="d"></span>The attested evidence bundle</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       8 · TAKEAWAYS   TEMPLATE: 3-5 things to remember (point -> why it matters)
+       ======================================================================== -->
+  <section class="slide" data-chapter="Takeaways">
+    <div class="wrap stack">
+      <div class="eyebrow-row">
+        <div class="head-block">
+          <div class="kicker k2" data-reveal style="--i:0"><span class="dot"></span>Takeaways</div>
+          <h2 class="h2" data-reveal style="--i:1">What to remember</h2>
+        </div>
+        <p class="lead" data-reveal style="--i:2;max-width:32ch">If they keep three things from today, make it these.</p>
+      </div>
+      <div class="rows airy">
+        <div class="row" data-reveal style="--i:3"><div class="n">01</div><div class="p">Read-only by construction</div><div class="r">Audit-only, plus an allow-listed reader, assesses production without the risk of changing it</div></div>
+        <div class="row" data-reveal style="--i:4"><div class="n">02</div><div class="p">Keyless, least-privilege, pinned</div><div class="r">OIDC federation, Reader-only roles, and a SHA-pinned supply chain &mdash; the auditor holds nothing worth stealing</div></div>
+        <div class="row" data-reveal style="--i:5"><div class="n">03</div><div class="p">Evidence, not assertions</div><div class="r">Every run emits a signed, retained bundle and Security-tab history &mdash; proof an auditor verifies, not a screenshot they must trust</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       9 · PRESENTERS   TEMPLATE: who hosted / contributed. 3-4 cards.
+       Swap initials, names, roles, and the accent edge/avatar color.
+       ======================================================================== -->
+  <section class="slide" data-chapter="Ownership">
+    <div class="wrap stack">
+      <div class="head-block">
+        <div class="kicker" data-reveal style="--i:0"><span class="dot"></span>Separation of Duties</div>
+        <h2 class="h2" data-reveal style="--i:1">Who owns the audit</h2>
+        <p class="lead" data-reveal style="--i:2">The system enforces separation of duties &mdash; the people who set policy, run the engine, own the workloads, and consume the evidence are deliberately distinct.</p>
+      </div>
+      <div class="leads">
+        <div class="leadcard" data-reveal style="--i:3"><div class="edge" style="background:var(--p1)"></div><div class="av" style="background:var(--p1)">PS</div><h3>Platform Security</h3><div class="ws">Owns thresholds, waivers &amp; must-pass controls</div></div>
+        <div class="leadcard" data-reveal style="--i:4"><div class="edge" style="background:var(--p2)"></div><div class="av" style="background:var(--p2)">CE</div><h3>Cloud / Platform Eng</h3><div class="ws">Runs the engine, identity &amp; runners</div></div>
+        <div class="leadcard" data-reveal style="--i:5"><div class="edge" style="background:var(--p3)"></div><div class="av" style="background:var(--p3)">AO</div><h3>App &amp; VM Owners</h3><div class="ws">Tag the fleet &middot; fix or waive findings</div></div>
+        <div class="leadcard" data-reveal style="--i:6"><div class="edge" style="background:var(--p4)"></div><div class="av" style="background:var(--p4)">AU</div><h3>Auditors / GRC</h3><div class="ws">Consume signed evidence &amp; SARIF history</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       10 · RESOURCES   TEMPLATE: everything from today in one place
+       ======================================================================== -->
+  <section class="slide" data-chapter="Resources">
+    <div class="wrap stack">
+      <div class="head-block">
+        <div class="kicker" data-reveal style="--i:0"><span class="dot"></span>Resources</div>
+        <h2 class="h2" data-reveal style="--i:1">Everything to run this yourself</h2>
+      </div>
+      <div class="board">
+        <div class="mline" data-reveal style="--i:2">
+          <div class="mn"><div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg></div><b>The scaffold</b></div>
+          <div class="mc">Workflows, Ansible, scripts, and config &mdash; clone, set identity, and run.</div>
+          <div class="ms"><span class="link">repo &middot; /actions &rarr;</span></div>
+        </div>
+        <div class="mline" data-reveal style="--i:3">
+          <div class="mn"><div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v12H4zM4 20h16"/></svg></div><b>Ten deep-dive docs</b></div>
+          <div class="mc">Architecture, identity, runner topology, reporting, and operations.</div>
+          <div class="ms"><span class="link">docs/01&ndash;10 &rarr;</span></div>
+        </div>
+        <div class="mline" data-reveal style="--i:4">
+          <div class="mn"><div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/></svg></div><b>Security &amp; supply chain</b></div>
+          <div class="mc">Threat model, keyless OIDC, SHA-pinning, and the read-only allowlist.</div>
+          <div class="ms"><span class="link">docs/07 &rarr;</span></div>
+        </div>
+        <div class="mline" data-reveal style="--i:5">
+          <div class="mn"><div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0 0M23 21v-2a4 4 0 0 0-3-3.87"/></svg></div><b>Onboarding guide</b></div>
+          <div class="mc">Zero to a green nightly audit in about half a day, per environment.</div>
+          <div class="ms"><span class="link">docs/09 &rarr;</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       11 · THE ASK   TEMPLATE: 3 commitments + 3 things you offer in return
+       ======================================================================== -->
+  <section class="slide" data-chapter="The Ask">
+    <div class="wrap stack">
+      <div class="head-block">
+        <div class="kicker k3" data-reveal style="--i:0"><span class="dot"></span>The Ask</div>
+        <h2 class="h2" data-reveal style="--i:1">Your next three moves</h2>
+        <p class="lead" data-reveal style="--i:2">Three things to try before our next session &mdash; and three we bring to get you to a green prod audit.</p>
+      </div>
+      <div class="ask">
+        <div class="commit">
+          <div class="col-label" data-reveal style="--i:3">Your moves</div>
+          <div class="ci" data-reveal style="--i:4"><span class="b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12l5 5L20 7"/></svg></span><span><b>Run the control plane</b> against a dev subscription &mdash; no runners, no VNet, about 20 minutes.</span></div>
+          <div class="ci" data-reveal style="--i:5"><span class="b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg></span><span><b>Wire one environment</b> end to end with OIDC and least-privilege Reader roles.</span></div>
+          <div class="ci" data-reveal style="--i:6"><span class="b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span><b>Bring a real finding</b> to triage together &mdash; we&rsquo;ll fix it or write a time-boxed waiver.</span></div>
+        </div>
+        <div class="opps">
+          <div class="col-label" data-reveal style="--i:3">What you get</div>
+          <div class="opp" data-reveal style="--i:4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg><span><b>The full scaffold</b> and ten docs, linked on the previous slide.</span></div>
+          <div class="opp" data-reveal style="--i:5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>A working session</b> to stand up identity, runners, and the nightly schedule.</span></div>
+          <div class="opp" data-reveal style="--i:6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 6 6 .8-4.5 4.2L18 19l-6-3.2L6 19l1.5-6L3 8.8 9 8z"/></svg><span><b>A gating model</b> tuned to your estate &mdash; start lenient, ratchet prod to 90%.</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       12 · CLOSE   TEMPLATE: one punchy line + a forward-looking CTA
+       ======================================================================== -->
+  <section class="slide close center" data-chapter="Prove It">
+    <div class="wrap">
+      <div class="kicker" data-reveal style="--i:0"><span class="dot"></span>Thank you</div>
+      <h1 data-reveal style="--i:1">Prove it.<br><span class="grad">Every run.</span></h1>
+      <p class="lead" data-reveal style="--i:2;margin:0 auto;text-align:center;max-width:52ch">Read-only, keyless, attested. Bring a subscription and a question &mdash; and let&rsquo;s make &ldquo;compliant&rdquo; something you can prove on demand.</p>
+      <div class="meta" data-reveal style="--i:3;margin-top:8px"><span class="chip">Let&rsquo;s build your nightly audit</span></div>
+    </div>
+  </section>
+
+</main>
+
+<!-- chrome -->
+<div class="brandmark"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0z"/></svg>Azure CIS &middot; Continuous Audit</div>
+<div class="chapter" id="chapter">Azure CIS</div>
+<div class="counter" id="counter"><b>1</b> / 12</div>
+<div class="hint"><span><kbd>←</kbd><kbd>→</kbd> navigate</span><span><kbd>O</kbd> overview</span><span><kbd>F</kbd> full</span></div>
+<div class="navzone left" id="navL" aria-hidden="true"></div>
+<div class="navzone right" id="navR" aria-hidden="true"></div>
+
+<script>
+(function(){
+  var deck=document.getElementById('deck');
+  var slides=[].slice.call(deck.querySelectorAll('.slide'));
+  var counter=document.getElementById('counter');
+  var chapter=document.getElementById('chapter');
+  var progress=document.getElementById('progress');
+  var idx=0, overview=false;
+  var staticMode=/[?&](static|print)\b/.test(location.search);
+
+  // starfield
+  (function(){
+    var s=document.getElementById('stars'), html='';
+    for(var i=0;i<46;i++){
+      var top=(Math.random()*100).toFixed(2), left=(Math.random()*100).toFixed(2);
+      var dur=(2.4+Math.random()*4).toFixed(2), del=(Math.random()*5).toFixed(2);
+      var sz=(Math.random()<.25?2.6:1.6).toFixed(1);
+      html+='<span class="star" style="top:'+top+'%;left:'+left+'%;width:'+sz+'px;height:'+sz+'px;--dur:'+dur+'s;--delay:'+del+'s"></span>';
+    }
+    s.innerHTML=html;
+  })();
+
+  function fmt(v,dec){return v.toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec});}
+  function animateCount(el){
+    if(el.dataset.done) return;
+    var target=parseFloat(el.dataset.count), dec=+(el.dataset.dec||0);
+    var pre=el.dataset.prefix||'', suf=el.dataset.suffix||'', dur=1150, start=null;
+    function tick(t){
+      if(!start)start=t;
+      var p=Math.min(1,(t-start)/dur); p=1-Math.pow(1-p,4);
+      el.textContent=pre+fmt(target*p,dec)+suf;
+      if(p<1)requestAnimationFrame(tick); else {el.textContent=pre+fmt(target,dec)+suf; el.dataset.done='1';}
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function activate(s){
+    [].forEach.call(s.querySelectorAll('[data-count]'),function(el){ el.dataset.done=''; animateCount(el); });
+    [].forEach.call(s.querySelectorAll('.fill[data-w]'),function(el){
+      requestAnimationFrame(function(){ el.style.width=el.dataset.w+'%'; });
+    });
+  }
+
+  function render(push){
+    slides.forEach(function(s,i){
+      s.classList.toggle('active',i===idx);
+      s.classList.toggle('prev',i<idx);
+      s.classList.toggle('next',i>idx);
+    });
+    counter.innerHTML='<b>'+(idx+1)+'</b> / '+slides.length;
+    chapter.textContent=slides[idx].getAttribute('data-chapter')||'';
+    progress.style.transform='scaleX('+((idx+1)/slides.length)+')';
+    if(push){ try{ history.replaceState(null,'','#'+(idx+1)); }catch(e){} }
+    activate(slides[idx]);
+  }
+  function go(n,push){ idx=Math.max(0,Math.min(slides.length-1,n)); render(push!==false); }
+  window.__deckGo=go;
+  window.addEventListener('hashchange',function(){
+    var n=parseInt((location.hash||'').replace('#',''),10);
+    if(n>=1&&n<=slides.length&&n-1!==idx) go(n-1,false);
+  });
+
+  function next(){ if(idx<slides.length-1) go(idx+1); }
+  function prev(){ if(idx>0) go(idx-1); }
+
+  document.addEventListener('keydown',function(e){
+    var k=e.key;
+    if(k==='ArrowRight'||k==='PageDown'||k===' '||k==='Spacebar'){e.preventDefault();next();}
+    else if(k==='ArrowLeft'||k==='PageUp'){e.preventDefault();prev();}
+    else if(k==='Home'){go(0);} else if(k==='End'){go(slides.length-1);}
+    else if(k==='f'||k==='F'){ if(!document.fullscreenElement)document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen(); else document.exitFullscreen&&document.exitFullscreen(); }
+    else if(k==='o'||k==='O'){ toggleOverview(); }
+    else if(/^[0-9]$/.test(k)){ var n=+k; if(n>=1&&n<=slides.length) go(n-1); }
+    else if(k==='Escape'&&overview){ toggleOverview(); }
+  });
+
+  function toggleOverview(){
+    overview=!overview;
+    deck.classList.toggle('overview',overview);
+    if(overview){
+      slides.forEach(function(s,i){ s.onclick=function(){ overview=false; deck.classList.remove('overview'); slides.forEach(function(x){x.onclick=null;}); go(i); }; });
+    }
+  }
+
+  document.getElementById('navL').onclick=prev;
+  document.getElementById('navR').onclick=next;
+
+  // presenter hint: reveal on pointer activity, hide when idle
+  var uiTimer;
+  function showUI(){ document.body.classList.add('show-ui'); clearTimeout(uiTimer); uiTimer=setTimeout(function(){ document.body.classList.remove('show-ui'); },2600); }
+  document.addEventListener('mousemove',showUI,{passive:true});
+  document.addEventListener('keydown',showUI);
+
+  // touch
+  var tx=0,ty=0;
+  deck.addEventListener('touchstart',function(e){tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+  deck.addEventListener('touchend',function(e){
+    var dx=e.changedTouches[0].clientX-tx, dy=e.changedTouches[0].clientY-ty;
+    if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){ dx<0?next():prev(); }
+  },{passive:true});
+
+  // deep link
+  var h=parseInt((location.hash||'').replace('#',''),10);
+  if(h>=1&&h<=slides.length) idx=h-1;
+
+  if(staticMode){ document.body.classList.add('static'); slides.forEach(activate); }
+  render(false);
+})();
+</script>
+</body>
+</html>

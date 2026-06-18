@@ -1,0 +1,47 @@
+# config/benchmarks.yaml
+#
+# Maps each CIS "profile" to its ansible-lockdown role, the human-readable
+# benchmark, and the *pinned* goss audit content tarball. The site-os-audit
+# playbook reads this to set `audit_conf_source`/`benchmark_version`, and
+# scripts/build_matrix.py uses it to decide which OS legs to schedule.
+#
+# Audit content is pinned by tag/branch of the matching *-CIS-Audit repo so a
+# benchmark revision is an explicit, reviewable change.
+
+---
+benchmark_suite: "CIS"
+
+profiles:
+  rhel9:
+    os_family: RedHat
+    role: RHEL9-CIS
+    benchmark: "CIS Red Hat Enterprise Linux 9 Benchmark"
+    benchmark_version: "v2.0.0"
+    inventory_group: cis_profile_rhel9
+    # Pinned to an immutable commit SHA of RHEL9-CIS-Audit branch benchmark_v2.0.0.
+    audit_conf_source: "https://github.com/ansible-lockdown/RHEL9-CIS-Audit/archive/3909068d9f6430ba5eca80cc5be72bfa8057bd80.tar.gz"
+
+  ubuntu22:
+    os_family: Debian
+    role: UBUNTU22-CIS
+    benchmark: "CIS Ubuntu Linux 22.04 LTS Benchmark"
+    benchmark_version: "v2.0.0"
+    inventory_group: cis_profile_ubuntu22
+    # Pinned to an immutable commit SHA of UBUNTU22-CIS-Audit branch benchmark-v2.0.0.
+    audit_conf_source: "https://github.com/ansible-lockdown/UBUNTU22-CIS-Audit/archive/ac579818634f2484768a371d320188926d2b41cc.tar.gz"
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # EXTENSION (disabled by default): Windows Server 2022.
+  # The Windows-2022-CIS role exists, but a public *-CIS-Audit (goss) content
+  # repo does NOT, and WinRM/SSH credential provisioning differs from Linux.
+  # To enable: provide an audit content source, wire Windows credentials
+  # (see docs/04 §5 and docs/03 §3), re-add the role to requirements.yml and
+  # the play to site-os-audit.yml, then uncomment below.
+  # ─────────────────────────────────────────────────────────────────────────
+  # windows2022:
+  #   os_family: Windows
+  #   role: Windows-2022-CIS
+  #   benchmark: "CIS Microsoft Windows Server 2022 Benchmark"
+  #   benchmark_version: "v3.0.0"
+  #   inventory_group: cis_profile_windows2022
+  #   audit_conf_source: "<your pinned windows goss content tarball>"

@@ -1,0 +1,12 @@
+# .config/ansible-lint.yml — lint our playbooks, not the vendored CIS roles.
+---
+profile: production
+exclude_paths:
+  - ansible/roles/          # vendored ansible-lockdown roles (pinned upstream)
+  - .ansible_factcache/
+  - .ansible_invcache/
+  - evidence/
+skip_list:
+  - var-naming[no-role-prefix]  # we intentionally pass role vars via -e/group_vars
+warn_list:
+  - experimental

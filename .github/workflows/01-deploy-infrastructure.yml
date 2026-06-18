@@ -1,0 +1,159 @@
+name: "Deploy Infrastructure"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        type: choice
+        options: [demo, dev, test, prod]
+        default: demo
+      location:
+        description: "Azure region"
+        type: choice
+        options: [eastus, westus, westus2, eastus2, ukwest, northeurope]
+        default: eastus
+      deploy_demo_vms:
+        description: "Create demo VMs for scanning"
+        type: boolean
+        default: true
+      cleanup_on_failure:
+        description: "Cleanup resources on deployment failure"
+        type: boolean
+        default: true
+
+env:
+  ARTIFACT_NAME: infrastructure-outputs
+  ARTIFACT_RETENTION_DAYS: 30
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: "Deploy to ${{ inputs.environment }}"
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+    outputs:
+      deployment_id: ${{ steps.deploy.outputs.deployment_id }}
+      resource_group_name: ${{ steps.deploy.outputs.resource_group_name }}
+      storage_account_name: ${{ steps.deploy.outputs.storage_account_name }}
+      key_vault_name: ${{ steps.deploy.outputs.key_vault_name }}
+
+    steps:
+      - name: "📥 Checkout"
+        uses: actions/checkout@v4
+
+      - name: "🔐 Azure Login"
+        uses: azure/login@v1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          enable-AzPSSession: false
+
+      - name: "🔍 Validate Bicep"
+        run: |
+          az bicep build --file infra/main.bicep
+          az deployment sub validate \
+            --template-file infra/main.bicep \
+            --location ${{ inputs.location }} \
+            --parameters \
+              environment=${{ inputs.environment }} \
+              location=${{ inputs.location }} \
+              deployDemoVMs=${{ inputs.deploy_demo_vms }} \
+              sshPublicKey="${{ secrets.SSH_PUBLIC_KEY || '' }}"
+
+      - name: "📦 Deploy Infrastructure"
+        id: deploy
+        run: |
+          echo "⏱️  Starting deployment..."
+          
+          DEPLOYMENT_ID="cis-deploy-$(date +%s)"
+          
+          OUTPUTS=$(az deployment sub create \
+            --name "$DEPLOYMENT_ID" \
+            --template-file infra/main.bicep \
+            --location ${{ inputs.location }} \
+            --parameters \
+              environment=${{ inputs.environment }} \
+              location=${{ inputs.location }} \
+              deployDemoVMs=${{ inputs.deploy_demo_vms }} \
+              sshPublicKey="${{ secrets.SSH_PUBLIC_KEY || '' }}" \
+            --query "properties.outputs" -o json)
+          
+          echo "deployment_id=$DEPLOYMENT_ID" >> $GITHUB_OUTPUT
+          echo "resource_group_name=$(echo $OUTPUTS | jq -r '.resourceGroupName.value')" >> $GITHUB_OUTPUT
+          echo "storage_account_name=$(echo $OUTPUTS | jq -r '.storageAccountName.value')" >> $GITHUB_OUTPUT
+          echo "key_vault_name=$(echo $OUTPUTS | jq -r '.keyVaultName.value')" >> $GITHUB_OUTPUT
+          
+          # Save full outputs
+          echo "$OUTPUTS" > deployment-outputs.json
+
+      - name: "📝 Upload Deployment Outputs"
+        uses: actions/upload-artifact@v3
+        if: success()
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: deployment-outputs.json
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+
+      - name: "📊 Display Deployment Summary"
+        if: success()
+        run: |
+          echo "✅ Deployment completed successfully!"
+          echo ""
+          echo "**Deployment Summary:**"
+          echo "- Deployment ID: ${{ steps.deploy.outputs.deployment_id }}"
+          echo "- Resource Group: ${{ steps.deploy.outputs.resource_group_name }}"
+          echo "- Storage Account: ${{ steps.deploy.outputs.storage_account_name }}"
+          echo "- Key Vault: ${{ steps.deploy.outputs.key_vault_name }}"
+          echo ""
+          echo "**Next Steps:**"
+          echo "1. Set up OIDC: Run 'setup-oidc.sh'"
+          echo "2. Configure secrets in GitHub: Run 'setup-gh-secrets.sh'"
+          echo "3. Run CIS Audit: Use 'CIS Audit • On-demand' workflow"
+
+      - name: "🧹 Cleanup on Failure"
+        if: failure() && inputs.cleanup_on_failure
+        continue-on-error: true
+        run: |
+          RG_NAME="${{ steps.deploy.outputs.resource_group_name }}"
+          if [ -n "$RG_NAME" ]; then
+            echo "🧹 Cleaning up resource group: $RG_NAME"
+            az group delete --name "$RG_NAME" --yes --no-wait
+          fi
+
+  post-deploy:
+    name: "Post-Deployment Configuration"
+    runs-on: ubuntu-latest
+    needs: deploy
+    if: success()
+    
+    steps:
+      - name: "📥 Checkout"
+        uses: actions/checkout@v4
+
+      - name: "⚙️  Generate Setup Commands"
+        run: |
+          echo "## 🚀 Infrastructure deployed successfully!"
+          echo ""
+          echo "### Resource Group: ${{ needs.deploy.outputs.resource_group_name }}"
+          echo "### Storage Account: ${{ needs.deploy.outputs.storage_account_name }}"
+          echo "### Key Vault: ${{ needs.deploy.outputs.key_vault_name }}"
+          echo ""
+          echo "### Next: Configure OIDC & GitHub Secrets"
+          echo ""
+          echo "\`\`\`bash"
+          echo "# Set your GitHub repo owner/name:"
+          echo "export GH_REPO_OWNER=<your-org>"
+          echo "export GH_REPO_NAME=personal-copilot"
+          echo ""
+          echo "# Create Entra app with OIDC federation:"
+          echo "./scripts/setup/create-oidc-federated-app.sh \\"
+          echo "  --app-name 'cis-audit-${{ needs.deploy.outputs.resource_group_name }}' \\"
+          echo "  --github-repo \"\$GH_REPO_OWNER/\$GH_REPO_NAME\" \\"
+          echo "  --environment ${{ inputs.environment }}"
+          echo "\`\`\`"

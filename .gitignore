@@ -1,0 +1,25 @@
+# Ansible runtime caches
+.ansible_factcache/
+.ansible_invcache/
+*.retry
+
+# Galaxy roles are installed at runtime from requirements.yml (SHA-pinned)
+ansible/roles/*
+!ansible/roles/.gitkeep
+
+# Audit evidence / run outputs (published as artifacts, not committed)
+out/
+report/
+raw-results/
+inventory.json
+evidence/*
+!evidence/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+
+# Local secrets / keys (never commit)
+*.pem
+*.key
+.env

@@ -1,0 +1,60 @@
+# ansible/playbooks/tasks/eval_control.yml
+#
+# Evaluate a single CIS Azure control. The control's `command` must emit a JSON
+# array of offenders (non-compliant resources) on stdout. The control passes
+# when that array is empty.
+#
+# Included from azure-controlplane-audit.yml with loop_var `control`.
+
+---
+- name: "[{{ control.id }}] run offender query"
+  ansible.builtin.shell:
+    cmd: "{{ control.command }}"
+    executable: /bin/bash
+  environment:
+    AZURE_CORE_OUTPUT: "json"
+  register: _az
+  changed_when: false
+  failed_when: false
+
+- name: "[{{ control.id }}] evaluate result"
+  block:
+    - name: "[{{ control.id }}] parse offenders"
+      ansible.builtin.set_fact:
+        _parsed: "{{ (_az.stdout | from_json) if (_az.rc == 0 and (_az.stdout | trim | length) > 0) else [] }}"
+        _errored: "{{ _az.rc != 0 }}"
+    - name: "[{{ control.id }}] validate result shape"
+      ansible.builtin.set_fact:
+        # Offenders MUST be a JSON array. null / object / scalar => inconclusive,
+        # never an implicit pass.
+        _offenders: "{{ _parsed if (_parsed is sequence and _parsed is not string and _parsed is not mapping) else [] }}"
+        _shape_ok: "{{ _parsed is sequence and _parsed is not string and _parsed is not mapping }}"
+  rescue:
+    # Malformed JSON (rc==0 but unparseable) lands here -> record as errored
+    # rather than aborting the whole audit play.
+    - name: "[{{ control.id }}] mark unparseable as errored"
+      ansible.builtin.set_fact:
+        _offenders: []
+        _errored: true
+        _shape_ok: false
+
+- name: "[{{ control.id }}] record result"
+  ansible.builtin.set_fact:
+    cp_results: >-
+      {{
+        cp_results + [{
+          'id': control.id,
+          'title': control.title,
+          'severity': control.severity | default('medium'),
+          'cis_ref': control.cis_ref | default(''),
+          'profile_applicability': control.profile_applicability | default('Level 1'),
+          'resource_type': control.resource_type | default(''),
+          'passed': ((_offenders | length) == 0) and (not _errored) and _shape_ok,
+          'errored': (_errored or (not _shape_ok)),
+          'error': (_az.stderr | default('') if _errored else ('non-array result' if not _shape_ok else '')),
+          'offender_count': (_offenders | length),
+          'offenders': (_offenders[:50]),
+          'subscription': (current_subscription | default('')),
+          'remediation': control.remediation | default('')
+        }]
+      }}

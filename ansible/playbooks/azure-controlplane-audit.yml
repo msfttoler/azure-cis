@@ -1,0 +1,79 @@
+# ansible/playbooks/azure-controlplane-audit.yml
+#
+# CONTROL-PLANE CIS audit (read-only) for the CIS Microsoft Azure Foundations
+# Benchmark. Data-driven: every control in config/cis-azure-controls.yaml
+# declares an `az ... -o json` command that returns the list of NON-COMPLIANT
+# resources (offenders). A control PASSES iff that list is empty.
+#
+# This uniform "offenders list" contract keeps the engine tiny and auditable:
+# no arbitrary expression evaluation, every result is explainable, and adding a
+# control is a pure-data change reviewed through the PR gate.
+#
+# Runs on a hosted runner; only the ARM API is required (no VM network access).
+
+---
+- name: "CIS Azure Foundations • control-plane audit"
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  vars:
+    controls_file: "{{ playbook_dir }}/../../config/cis-azure-controls.yaml"
+    output_dir: "{{ lookup('env', 'GITHUB_WORKSPACE') | default(playbook_dir ~ '/../../out', true) }}"
+    subscription_filter: ""
+  tasks:
+    - name: Ensure output directory exists
+      ansible.builtin.file:
+        path: "{{ output_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Resolve current subscription context
+      ansible.builtin.command:
+        argv: [az, account, show, -o, json]
+      register: az_account
+      changed_when: false
+
+    - name: Load control definitions
+      ansible.builtin.include_vars:
+        file: "{{ controls_file }}"
+        name: cfg
+
+    - name: Build subscription list to audit
+      ansible.builtin.set_fact:
+        # Honour subscription_filter (space-separated); fall back to the logged-in sub.
+        sub_list: >-
+          {{ (subscription_filter | trim).split()
+             if (subscription_filter | default('') | trim | length > 0)
+             else [ (az_account.stdout | from_json).id ] }}
+        cp_results: []
+
+    - name: Audit each subscription
+      ansible.builtin.include_tasks: tasks/audit_subscription.yml
+      loop: "{{ sub_list }}"
+      loop_control:
+        loop_var: sub_id
+        label: "subscription {{ sub_id }}"
+
+    - name: Write normalized control-plane results
+      ansible.builtin.copy:
+        dest: "{{ output_dir }}/controlplane-results.json"
+        mode: "0644"
+        content: >-
+          {{
+            {
+              'plane': 'control-plane',
+              'benchmark': cfg.benchmark | default('CIS Microsoft Azure Foundations Benchmark'),
+              'benchmark_version': cfg.benchmark_version | default('unknown'),
+              'subscription_id': (az_account.stdout | from_json).id,
+              'subscription_name': (az_account.stdout | from_json).name,
+              'subscriptions_audited': sub_list,
+              'generated_at': ansible_date_time.iso8601,
+              'results': cp_results
+            } | to_nice_json
+          }}
+
+    - name: Summarize
+      ansible.builtin.debug:
+        msg: >-
+          Control-plane audit complete across {{ sub_list | length }} subscription(s):
+          {{ cp_results | selectattr('passed') | list | length }}/{{ cp_results | length }} controls passed.

@@ -1,0 +1,27 @@
+# ansible/playbooks/tasks/audit_subscription.yml
+#
+# Audit all controls against a single subscription. Included once per
+# subscription so multi-subscription audits emit subscription-scoped results.
+
+---
+- name: "Set subscription context: {{ sub_id }}"
+  ansible.builtin.command:
+    argv: [az, account, set, --subscription, "{{ sub_id }}"]
+  changed_when: false
+
+- name: "Resolve subscription name: {{ sub_id }}"
+  ansible.builtin.command:
+    argv: [az, account, show, -o, json]
+  register: _cur_sub
+  changed_when: false
+
+- name: Record current subscription label
+  ansible.builtin.set_fact:
+    current_subscription: "{{ (_cur_sub.stdout | from_json).name }} ({{ (_cur_sub.stdout | from_json).id }})"
+
+- name: "Evaluate controls against {{ current_subscription }}"
+  ansible.builtin.include_tasks: eval_control.yml
+  loop: "{{ cfg.controls }}"
+  loop_control:
+    loop_var: control
+    label: "{{ control.id }} @ {{ current_subscription }}"

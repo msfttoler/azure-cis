@@ -1,0 +1,130 @@
+# .github/workflows/runner-scale-set.yml
+#
+# OPS: provision/refresh the ephemeral self-hosted runner scale set used by the
+# guest-OS audit. Runners live INSIDE the target VNet (so they can reach private
+# VM IPs) and are created per-job then destroyed — there is no standing fleet.
+#
+# Implementation: GitHub Actions Runner Controller (ARC) "runner scale set" Helm
+# chart, deployed to an AKS cluster that is peered/attached to the workload VNet.
+# See docs/03-runner-topology.md for the network + identity design.
+
+name: "Ops • Runner Scale Set"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment whose VNet/AKS hosts the runners"
+        type: choice
+        options: [dev, test, prod]
+        default: dev
+      action:
+        description: "install/upgrade or uninstall the scale set"
+        type: choice
+        options: [upgrade, uninstall]
+        default: upgrade
+      min_runners:
+        description: "Minimum idle runners (0 = fully ephemeral)"
+        type: string
+        default: "0"
+      max_runners:
+        description: "Maximum concurrent runners"
+        type: string
+        default: "10"
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: "Runner scale set • ${{ inputs.environment }}"
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      ARC_NAMESPACE: arc-runners
+      SCALE_SET_NAME: cis-audit-${{ inputs.environment }}
+    steps:
+      - name: Harden runner
+        # step-security/harden-runner@v2.19.4
+        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        # actions/checkout@v6.0.3
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+
+      - name: Azure login (OIDC)
+        # azure/login@v3.0.0
+        uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Get AKS credentials
+        run: |
+          set -euo pipefail
+          az aks get-credentials \
+            --resource-group "rg-cis-${{ inputs.environment }}" \
+            --name "aks-cis-${{ inputs.environment }}" \
+            --only-show-errors
+
+      - name: Install ARC controller (idempotent, pinned)
+        if: inputs.action == 'upgrade'
+        run: |
+          set -euo pipefail
+          helm upgrade --install arc \
+            oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller \
+            --version 0.14.2 \
+            --namespace arc-systems --create-namespace --wait
+
+      - name: Create GitHub App secret from Key Vault (no key in logs/args)
+        if: inputs.action == 'upgrade'
+        env:
+          KV: ${{ vars.RUNNER_GH_APP_KEY_VAULT }}
+          KV_SECRET: ${{ vars.RUNNER_GH_APP_KEY_SECRET }}
+          GH_APP_ID: ${{ vars.RUNNER_GH_APP_ID }}
+          GH_APP_INSTALLATION_ID: ${{ vars.RUNNER_GH_APP_INSTALLATION_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keyfile="$(mktemp)"
+          # Guarantee the key file is shredded even if a later command fails.
+          trap 'shred -u "$keyfile" 2>/dev/null || rm -f "$keyfile"' EXIT
+          # Pull the App private key from Key Vault straight to a 0600 temp file.
+          az keyvault secret show --vault-name "$KV" --name "$KV_SECRET" \
+            --query value -o tsv > "$keyfile"
+          kubectl create namespace "$ARC_NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+          # Reference an existing K8s Secret from ARC — the key is never passed
+          # via `helm --set` (which would leak it into release metadata/process args).
+          kubectl create secret generic cis-arc-gh-app \
+            --namespace "$ARC_NAMESPACE" \
+            --from-literal=github_app_id="$GH_APP_ID" \
+            --from-literal=github_app_installation_id="$GH_APP_INSTALLATION_ID" \
+            --from-file=github_app_private_key="$keyfile" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Deploy runner scale set (pinned chart, pre-created secret)
+        if: inputs.action == 'upgrade'
+        env:
+          GITHUB_CONFIG_URL: ${{ vars.RUNNER_GITHUB_CONFIG_URL }}
+        run: |
+          set -euo pipefail
+          helm upgrade --install "$SCALE_SET_NAME" \
+            oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set \
+            --version 0.14.2 \
+            --namespace "$ARC_NAMESPACE" --create-namespace \
+            --set githubConfigUrl="$GITHUB_CONFIG_URL" \
+            --set githubConfigSecret=cis-arc-gh-app \
+            --set minRunners="${{ inputs.min_runners }}" \
+            --set maxRunners="${{ inputs.max_runners }}" \
+            --set "template.spec.nodeSelector.agentpool=cisaudit" \
+            --values .config/arc-values.yaml \
+            --wait
+
+      - name: Uninstall runner scale set
+        if: inputs.action == 'uninstall'
+        run: helm uninstall "$SCALE_SET_NAME" --namespace "$ARC_NAMESPACE" || true

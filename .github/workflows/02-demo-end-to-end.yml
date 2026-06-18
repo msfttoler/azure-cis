@@ -1,0 +1,349 @@
+name: "CIS Audit • End-to-End Demo"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        type: choice
+        options: [demo, dev, test, prod]
+        default: demo
+      deploy_infra:
+        description: "Deploy infrastructure first"
+        type: boolean
+        default: true
+      scan_control_plane:
+        description: "Scan Azure control plane"
+        type: boolean
+        default: true
+      scan_guest_os:
+        description: "Scan guest OS"
+        type: boolean
+        default: true
+      min_score:
+        description: "Minimum compliance score (%)"
+        type: string
+        default: "70"
+      cleanup_after:
+        description: "Cleanup demo resources after completion"
+        type: boolean
+        default: false
+
+env:
+  DEMO_ENV: demo
+  ARTIFACT_RETENTION_DAYS: 7
+
+permissions:
+  id-token: write
+  contents: read
+  security-events: write  # SARIF upload
+
+jobs:
+  # Step 1: Deploy infrastructure (optional)
+  deploy:
+    name: "Infrastructure Setup"
+    if: ${{ inputs.deploy_infra }}
+    uses: ./.github/workflows/01-deploy-infrastructure.yml
+    secrets: inherit
+    with:
+      environment: ${{ inputs.environment }}
+      deploy_demo_vms: true
+    permissions:
+      id-token: write
+      contents: read
+
+  # Step 2: Discover resources
+  discover:
+    name: "Discover Resources"
+    needs: [deploy]
+    if: always()  # Run even if deploy was skipped
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+    outputs:
+      inventory: ${{ steps.discover.outputs.inventory }}
+      vm_count: ${{ steps.discover.outputs.vm_count }}
+
+    steps:
+      - name: "📥 Checkout"
+        uses: actions/checkout@v4
+
+      - name: "🔐 Azure Login"
+        uses: azure/login@v1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: "🔍 Discover Demo Resources"
+        id: discover
+        run: |
+          # Find demo resource group
+          RG=$(az group list --query "[?tags.purpose=='cis-audit'].name" -o tsv | head -1)
+          
+          if [ -z "$RG" ]; then
+            echo "⚠️  No CIS audit resource group found. Running in dry-mode."
+            echo "vm_count=0" >> $GITHUB_OUTPUT
+          else
+            echo "📍 Found Resource Group: $RG"
+            
+            # Count tagged VMs
+            VM_COUNT=$(az vm list -g "$RG" --query "[?tags.cis_scan=='true'] | length(@)" -o tsv)
+            echo "vm_count=$VM_COUNT" >> $GITHUB_OUTPUT
+            
+            # Generate inventory
+            az vm list -g "$RG" \
+              --query "[?tags.cis_scan=='true'].{name:name, os:storageProfile.osDisk.osType}" \
+              -o json > inventory.json
+            
+            echo "✅ Discovered $VM_COUNT VMs"
+          fi
+
+      - name: "📤 Upload Inventory"
+        uses: actions/upload-artifact@v3
+        with:
+          name: discovery-inventory
+          path: inventory.json
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+
+  # Step 3: Scan Control Plane
+  control-plane-audit:
+    name: "Audit Control Plane"
+    if: ${{ inputs.scan_control_plane }}
+    needs: [discover]
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+    outputs:
+      results_file: control-plane-results.json
+
+    steps:
+      - name: "📥 Checkout"
+        uses: actions/checkout@v4
+
+      - name: "🔐 Azure Login"
+        uses: azure/login@v1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: "🐍 Setup Python"
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: "ansible/constraints.txt"
+
+      - name: "📦 Install Dependencies"
+        run: |
+          pip install -r ansible/constraints.txt
+          ansible-galaxy collection install -r ansible/requirements.yml
+
+      - name: "🔍 Run Control Plane Audit"
+        run: |
+          ansible-playbook \
+            -i ansible/inventories/azure_rm.yml \
+            ansible/playbooks/azure-controlplane-audit.yml \
+            -e "audit_only=true" \
+            -e "output_file=control-plane-results.json" \
+            -v
+
+      - name: "📊 Parse Results"
+        run: |
+          python3 - <<'EOF'
+          import json
+          
+          with open('control-plane-results.json') as f:
+              results = json.load(f)
+          
+          print("## Control Plane Audit Results")
+          print(f"- Total controls checked: {len(results.get('controls', []))}")
+          passed = len([c for c in results.get('controls', []) if c.get('status') == 'PASS'])
+          print(f"- Passed: {passed}")
+          print(f"- Failed: {len(results.get('controls', [])) - passed}")
+          
+          if passed > 0:
+              score = (passed / len(results.get('controls', []))) * 100
+              print(f"- Score: {score:.1f}%")
+          EOF
+
+      - name: "📤 Upload Results"
+        uses: actions/upload-artifact@v3
+        with:
+          name: audit-results-controlplane
+          path: control-plane-results.json
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+
+  # Step 4: Scan Guest OS (if VMs exist)
+  guest-os-audit:
+    name: "Audit Guest OS"
+    if: ${{ inputs.scan_guest_os && needs.discover.outputs.vm_count != '0' }}
+    needs: [discover]
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+    strategy:
+      matrix:
+        profile: [ubuntu22, rhel9, windows2022]
+      max-parallel: 1
+
+    steps:
+      - name: "📥 Checkout"
+        uses: actions/checkout@v4
+
+      - name: "🐍 Setup Python"
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: "ansible/constraints.txt"
+
+      - name: "📦 Install Ansible"
+        run: |
+          pip install -r ansible/constraints.txt
+          ansible-galaxy collection install -r ansible/requirements.yml
+
+      - name: "🔐 Azure Login (SSH Key Setup)"
+        uses: azure/login@v1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: "🔑 Fetch SSH Key from Key Vault"
+        run: |
+          # Find the Key Vault
+          KV=$(az keyvault list --query "[?tags.purpose=='cis-audit-secrets'].name" -o tsv | head -1)
+          
+          if [ -n "$KV" ]; then
+            echo "📋 Using Key Vault: $KV"
+            # Get SSH private key (this would be stored separately in production)
+            # For demo, we'd set this up as a GitHub secret instead
+            echo "⚠️  Configure SSH_PRIVATE_KEY in GitHub Secrets (base64 encoded)"
+          fi
+
+      - name: "🔍 Run Guest OS Audit"
+        run: |
+          ansible-playbook \
+            -i ansible/inventories/azure_rm.yml \
+            ansible/playbooks/site-os-audit.yml \
+            -e "audit_only=true" \
+            -e "target_profile=${{ matrix.profile }}" \
+            -e "output_file=gos-results-${{ matrix.profile }}.json" \
+            -v || true  # Don't fail if some hosts unreachable
+
+      - name: "📤 Upload Results"
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: audit-results-gos-${{ matrix.profile }}
+          path: gos-results-${{ matrix.profile }}.json
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+
+  # Step 5: Merge Reports
+  report:
+    name: "Generate Reports"
+    if: always()
+    needs: [control-plane-audit, guest-os-audit]
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: "📥 Checkout"
+        uses: actions/checkout@v4
+
+      - name: "🐍 Setup Python"
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+
+      - name: "📥 Download All Results"
+        uses: actions/download-artifact@v3
+
+      - name: "🔀 Merge & Normalize Reports"
+        run: |
+          python3 scripts/merge_reports.py \
+            --output compliance-report.json \
+            --format json
+          
+          python3 scripts/goss_to_sarif.py \
+            --input compliance-report.json \
+            --output report.sarif
+
+      - name: "📊 Render HTML Report"
+        run: |
+          python3 scripts/render_html.py \
+            --input compliance-report.json \
+            --output report.html
+
+      - name: "📤 Upload Reports"
+        uses: actions/upload-artifact@v3
+        with:
+          name: compliance-reports
+          path: |
+            compliance-report.json
+            report.html
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+
+      - name: "🔐 Upload SARIF"
+        uses: github/codeql-action/upload-sarif@v2
+        if: always()
+        with:
+          sarif_file: report.sarif
+          category: cis-compliance
+
+  # Step 6: Gate Results
+  gate:
+    name: "Compliance Gate"
+    if: always()
+    needs: [report]
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: "📥 Checkout"
+        uses: actions/checkout@v4
+
+      - name: "🐍 Setup Python"
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+
+      - name: "📥 Download Report"
+        uses: actions/download-artifact@v3
+        with:
+          name: compliance-reports
+
+      - name: "✅ Check Compliance"
+        run: |
+          python3 scripts/compliance_gate.py \
+            --report compliance-report.json \
+            --min-score ${{ inputs.min_score }} \
+            --config config/thresholds.yaml \
+            --waivers config/waivers.yaml \
+            --verbose
+
+  # Step 7: Cleanup (optional)
+  cleanup:
+    name: "Cleanup Demo Resources"
+    if: ${{ inputs.cleanup_after && needs.deploy.result == 'success' }}
+    needs: [deploy, gate]
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+    
+    steps:
+      - name: "🔐 Azure Login"
+        uses: azure/login@v1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: "🧹 Delete Demo Resource Group"
+        run: |
+          RG=$(az group list --query "[?tags.purpose=='cis-audit' && tags.environment=='demo'].name" -o tsv | head -1)
+          
+          if [ -n "$RG" ]; then
+            echo "🧹 Deleting resource group: $RG"
+            az group delete --name "$RG" --yes --no-wait
+          fi

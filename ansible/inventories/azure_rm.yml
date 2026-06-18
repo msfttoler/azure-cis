@@ -1,0 +1,49 @@
+# ansible/inventories/azure_rm.yml
+#
+# Dynamic inventory for Azure VMs via azure.azcollection. Authentication is
+# inherited from the runner's `az login` (OIDC) session — no credentials here.
+#
+# Scoping model:
+#   * Only VMs tagged `cis_scan=true` are in scope (explicit opt-in).
+#   * Each VM declares `cis_profile=<rhel9|ubuntu22|windows2022|...>` which maps
+#     it to the matching CIS benchmark role and to a `cis_profile_*` group.
+#   * Connection address prefers the private IP (runners live in the VNet).
+
+---
+plugin: azure.azcollection.azure_rm
+auth_source: auto
+
+# Discover across all resource groups in the logged-in subscription.
+include_vm_resource_groups:
+  - "*"
+
+# Opt-in only: a host is in scope when tag <AZURE_TAG_KEY>=<AZURE_TAG_VALUE>
+# (defaults cis_scan=true). The workflow derives these env vars from the
+# inventory_tag_filter input, so operators can re-scope without editing this file.
+exclude_host_filters:
+  - "tags[ lookup('env', 'AZURE_TAG_KEY') | default('cis_scan', true) ] | default('') | lower != (lookup('env', 'AZURE_TAG_VALUE') | default('true', true) | lower)"
+
+# Group hosts by their declared CIS profile -> cis_profile_rhel9, etc.
+keyed_groups:
+  - prefix: cis_profile
+    key: "tags['cis_profile'] | default('unprofiled')"
+  - prefix: env
+    key: "tags['environment'] | default('unknown')"
+  - prefix: os
+    key: "os_disk.os_type | default('unknown') | lower"
+
+# Reach private VMs by their internal address from the in-VNet runner.
+# No public-IP fallback by default — a private audit must not silently target a
+# public endpoint. Set AZURE_ALLOW_PUBLIC_FALLBACK=true to opt in explicitly.
+hostvar_expressions:
+  ansible_host: >-
+    private_ipv4_addresses[0]
+    if (private_ipv4_addresses | default([]) | length > 0)
+    else (public_ipv4_addresses[0]
+          if (lookup('env', 'AZURE_ALLOW_PUBLIC_FALLBACK') | default('false', true) | lower == 'true'
+              and (public_ipv4_addresses | default([]) | length > 0))
+          else 'NO_PRIVATE_IP')
+
+# Stable, human-readable inventory hostnames.
+plain_host_names: true
+use_contrib_script_compatible_sanitization: true

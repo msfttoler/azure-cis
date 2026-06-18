@@ -1,0 +1,142 @@
+# config/cis-azure-controls.yaml
+#
+# Data-driven CIS Microsoft Azure Foundations Benchmark controls (control plane).
+# CONTRACT: each `command` prints a JSON ARRAY of OFFENDERS (non-compliant
+# resources). A control PASSES when that array is empty.
+#
+# Quoting/safety: queries deliberately avoid JMESPath backtick literals
+# (`true`/`false`/`0`) because the playbook runs them under bash, where
+# backticks trigger command substitution. Boolean "is false/absent" checks use
+# JMESPath truthiness negation `!field` instead; string comparisons use single
+# quotes inside a double-quoted --query argument.
+#
+# These are production-ready starting points. Validate property names against
+# the Azure CLI version on your runner (`az version`) and extend freely — a new
+# control is a pure-data PR that flows through the gate.
+
+---
+benchmark: "CIS Microsoft Azure Foundations Benchmark"
+benchmark_version: "v3.0.0"
+
+controls:
+  - id: CIS-Azure-3.1
+    title: "Ensure that 'Secure transfer required' is enabled on Storage Accounts"
+    cis_ref: "3.1"
+    profile_applicability: "Level 1"
+    severity: high
+    resource_type: "Microsoft.Storage/storageAccounts"
+    command: >-
+      az storage account list --query "[?!enableHttpsTrafficOnly].{name:name,resourceGroup:resourceGroup}" -o json
+    remediation: "az storage account update -n <name> -g <rg> --https-only true"
+
+  - id: CIS-Azure-3.2
+    title: "Ensure Storage Accounts enforce a minimum TLS version of 1.2"
+    cis_ref: "3.15"
+    profile_applicability: "Level 1"
+    severity: medium
+    resource_type: "Microsoft.Storage/storageAccounts"
+    command: >-
+      az storage account list --query "[?minimumTlsVersion!='TLS1_2'].{name:name,resourceGroup:resourceGroup,tls:minimumTlsVersion}" -o json
+    remediation: "az storage account update -n <name> -g <rg> --min-tls-version TLS1_2"
+
+  - id: CIS-Azure-3.7
+    title: "Ensure that public access level is disabled for Storage Account blob containers"
+    cis_ref: "3.7"
+    profile_applicability: "Level 1"
+    severity: high
+    resource_type: "Microsoft.Storage/storageAccounts"
+    command: >-
+      az storage account list --query "[?allowBlobPublicAccess].{name:name,resourceGroup:resourceGroup}" -o json
+    remediation: "az storage account update -n <name> -g <rg> --allow-blob-public-access false"
+
+  - id: CIS-Azure-3.8
+    title: "Ensure Storage Account default network access rule is set to Deny"
+    cis_ref: "3.8"
+    profile_applicability: "Level 2"
+    severity: medium
+    resource_type: "Microsoft.Storage/storageAccounts"
+    command: >-
+      az storage account list --query "[?networkRuleSet.defaultAction=='Allow'].{name:name,resourceGroup:resourceGroup}" -o json
+    remediation: "az storage account update -n <name> -g <rg> --default-action Deny"
+
+  - id: CIS-Azure-6.1
+    title: "Ensure no NSG allows inbound RDP (3389) from the Internet"
+    cis_ref: "6.1"
+    profile_applicability: "Level 1"
+    severity: critical
+    resource_type: "Microsoft.Network/networkSecurityGroups"
+    command: >-
+      az network nsg list
+      --query "[?securityRules[?access=='Allow' && direction=='Inbound'
+      && (sourceAddressPrefix=='*' || sourceAddressPrefix=='0.0.0.0/0'
+      || sourceAddressPrefix=='Internet' || contains(sourceAddressPrefixes, '0.0.0.0/0'))
+      && (destinationPortRange=='3389' || destinationPortRange=='*'
+      || contains(destinationPortRanges, '3389'))]].{name:name,resourceGroup:resourceGroup}"
+      -o json
+    remediation: "Restrict the offending inbound rule's source to known admin ranges or use Azure Bastion / JIT access."
+
+  - id: CIS-Azure-6.2
+    title: "Ensure no NSG allows inbound SSH (22) from the Internet"
+    cis_ref: "6.2"
+    profile_applicability: "Level 1"
+    severity: critical
+    resource_type: "Microsoft.Network/networkSecurityGroups"
+    command: >-
+      az network nsg list
+      --query "[?securityRules[?access=='Allow' && direction=='Inbound'
+      && (sourceAddressPrefix=='*' || sourceAddressPrefix=='0.0.0.0/0'
+      || sourceAddressPrefix=='Internet' || contains(sourceAddressPrefixes, '0.0.0.0/0'))
+      && (destinationPortRange=='22' || destinationPortRange=='*'
+      || contains(destinationPortRanges, '22'))]].{name:name,resourceGroup:resourceGroup}"
+      -o json
+    remediation: "Restrict the offending inbound rule's source to known admin ranges or use Azure Bastion / JIT access."
+
+  - id: CIS-Azure-7.2
+    title: "Ensure Virtual Machines use Managed Disks"
+    cis_ref: "7.2"
+    profile_applicability: "Level 1"
+    severity: medium
+    resource_type: "Microsoft.Compute/virtualMachines"
+    command: >-
+      az vm list --query "[?!storageProfile.osDisk.managedDisk].{name:name,resourceGroup:resourceGroup}" -o json
+    remediation: "Migrate the VM to Managed Disks (Stop-deallocate, then convert)."
+
+  - id: CIS-Azure-7.3
+    title: "Ensure OS and data disks are encrypted with a Customer Managed Key (CMK)"
+    cis_ref: "7.3"
+    profile_applicability: "Level 2"
+    severity: medium
+    resource_type: "Microsoft.Compute/disks"
+    command: >-
+      az disk list --query "[?encryption.type=='EncryptionAtRestWithPlatformKey'].{name:name,resourceGroup:resourceGroup}" -o json
+    remediation: "Enable CMK/double encryption via a Disk Encryption Set backed by Key Vault."
+
+  - id: CIS-Azure-8.4
+    title: "Ensure Key Vaults have soft-delete enabled"
+    cis_ref: "8.4"
+    profile_applicability: "Level 1"
+    severity: high
+    resource_type: "Microsoft.KeyVault/vaults"
+    command: >-
+      az keyvault list --query "[?!properties.enableSoftDelete].{name:name,resourceGroup:resourceGroup}" -o json
+    remediation: "az keyvault update -n <name> -g <rg> --enable-soft-delete true"
+
+  - id: CIS-Azure-8.5
+    title: "Ensure Key Vaults have purge protection enabled"
+    cis_ref: "8.5"
+    profile_applicability: "Level 2"
+    severity: high
+    resource_type: "Microsoft.KeyVault/vaults"
+    command: >-
+      az keyvault list --query "[?!properties.enablePurgeProtection].{name:name,resourceGroup:resourceGroup}" -o json
+    remediation: "az keyvault update -n <name> -g <rg> --enable-purge-protection true"
+
+  - id: CIS-Azure-2.1.1
+    title: "Ensure Microsoft Defender for Cloud is on the Standard tier for key resource types"
+    cis_ref: "2.1.x"
+    profile_applicability: "Level 2"
+    severity: medium
+    resource_type: "Microsoft.Security/pricings"
+    command: >-
+      az security pricing list --query "value[?pricingTier!='Standard'].{name:name,tier:pricingTier}" -o json
+    remediation: "az security pricing create -n <plan> --tier Standard"

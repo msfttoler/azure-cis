@@ -1,0 +1,568 @@
+# .github/workflows/_reusable-cis-audit.yml
+#
+# ┌──────────────────────────────────────────────────────────────────────────┐
+# │  REUSABLE CORE: Azure CIS compliance audit (read-only) via Ansible         │
+# └──────────────────────────────────────────────────────────────────────────┘
+#
+# This reusable workflow orchestrates a *non-mutating* CIS compliance audit of
+# Azure infrastructure across two planes:
+#
+#   1. GUEST-OS PLANE   — CIS OS benchmarks evaluated inside each VM using the
+#                         ansible-lockdown roles in `audit_only` mode (goss).
+#   2. CONTROL PLANE    — CIS Microsoft Azure Foundations Benchmark evaluated
+#                         against ARM via the azure.azcollection modules.
+#
+# Design principles (see docs/01-architecture.md):
+#   * Read-only by construction: audit_only=true, no remediation tasks run.
+#   * Keyless auth: Azure OIDC workload-identity federation (no stored secrets).
+#   * Least privilege: per-job `permissions`, scoped GitHub Environments.
+#   * Reproducible: every action SHA-pinned, every dependency version-pinned.
+#   * Evidence-first: SARIF + JUnit + HTML + JSON, attested and retained.
+#
+# Callers: cis-audit-scheduled.yml, cis-audit-dispatch.yml, cis-audit-pr.yml
+
+name: "Reusable • Azure CIS Audit"
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "GitHub Environment to bind (drives approvals + scoped secrets/vars)."
+        type: string
+        required: true
+      audit_scope:
+        description: "Which planes to evaluate: all | guest-os | control-plane."
+        type: string
+        default: "all"
+      benchmark_level:
+        description: "ansible-lockdown level tag(s), e.g. level1-server or level2-server."
+        type: string
+        default: "level1-server"
+      target_tags:
+        description: "Extra Ansible tag filter appended to the audit run (comma-separated)."
+        type: string
+        default: ""
+      inventory_tag_filter:
+        description: "Azure tag selector for in-scope hosts (key=value)."
+        type: string
+        default: "cis_scan=true"
+      subscription_filter:
+        description: "Optional space-separated subscription IDs to constrain discovery."
+        type: string
+        default: ""
+      runner_labels:
+        description: >-
+          JSON array of runner labels for the GUEST-OS job. Must resolve to an
+          ephemeral self-hosted runner *inside the target VNet* for private VMs.
+        type: string
+        default: '["self-hosted","cis-audit"]'
+      min_score:
+        description: "Minimum overall compliance score (%) required to pass the gate."
+        type: number
+        default: 80
+      fail_on:
+        description: "Highest severity allowed before failing the gate: none|low|medium|high|critical."
+        type: string
+        default: "high"
+      report_only:
+        description: "If true, never fail the build on findings (observability mode)."
+        type: boolean
+        default: false
+      lint_strict:
+        description: "Fail pre-flight on lint errors (recommended). Set false to warn-only."
+        type: boolean
+        default: true
+      benchmarks_config:
+        description: "Path to the benchmark mapping file."
+        type: string
+        default: "config/benchmarks.yaml"
+      thresholds_config:
+        description: "Path to the gating thresholds file."
+        type: string
+        default: "config/thresholds.yaml"
+      waivers_config:
+        description: "Path to the waivers/exceptions file."
+        type: string
+        default: "config/waivers.yaml"
+      ssh_key_vault:
+        description: "Azure Key Vault name holding the audit SSH private key (guest-os plane)."
+        type: string
+        default: ""
+      ssh_key_secret_name:
+        description: "Key Vault secret name for the audit SSH private key."
+        type: string
+        default: "cis-audit-ssh-key"
+      retention_days:
+        description: "Artifact/evidence retention in days."
+        type: number
+        default: 90
+    secrets:
+      AZURE_CLIENT_ID:
+        description: "Client ID of the federated identity (per environment)."
+        required: true
+      AZURE_TENANT_ID:
+        description: "Entra tenant ID."
+        required: true
+      AZURE_SUBSCRIPTION_ID:
+        description: "Default subscription ID for login context."
+        required: true
+      TEAMS_WEBHOOK:
+        description: "Optional Teams Incoming Webhook for regression alerts."
+        required: false
+    outputs:
+      overall_score:
+        description: "Overall compliance score (%) computed by the gate."
+        value: ${{ jobs.report.outputs.overall_score }}
+      gate_passed:
+        description: "Whether the compliance gate passed (true/false)."
+        value: ${{ jobs.report.outputs.gate_passed }}
+
+# Default to no permissions; each job opts in to exactly what it needs.
+permissions: {}
+
+# Never run two audits against the same environment concurrently.
+concurrency:
+  group: cis-audit-${{ inputs.environment }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Keep Azure CLI output out of build logs unless explicitly requested.
+  AZURE_CORE_OUTPUT: "none"
+  AZURE_CORE_COLLECT_TELEMETRY: "false"
+  PYTHONUNBUFFERED: "1"
+  ANSIBLE_FORCE_COLOR: "1"
+  # Accept-new avoids prompts for ephemeral cloud hosts while still recording keys.
+  ANSIBLE_SSH_ARGS: "-o ControlMaster=auto -o ControlPersist=60s -o StrictHostKeyChecking=accept-new"
+
+jobs:
+  # ──────────────────────────────────────────────────────────────────────────
+  # 1) PRE-FLIGHT: lock down egress, lint, validate inputs and config files.
+  # ──────────────────────────────────────────────────────────────────────────
+  preflight:
+    name: "Pre-flight • lint & validate"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner (egress + audit)
+        # step-security/harden-runner@v2.19.4
+        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        # actions/checkout@v6.0.3
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+
+      - name: Setup Ansible control environment
+        uses: ./.github/actions/setup-ansible
+
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          case "${{ inputs.audit_scope }}" in
+            all|guest-os|control-plane) ;;
+            *) echo "::error::Invalid audit_scope '${{ inputs.audit_scope }}'"; exit 1;;
+          esac
+          case "${{ inputs.fail_on }}" in
+            none|low|medium|high|critical) ;;
+            *) echo "::error::Invalid fail_on '${{ inputs.fail_on }}'"; exit 1;;
+          esac
+          python3 scripts/validate_config.py \
+            --benchmarks "${{ inputs.benchmarks_config }}" \
+            --thresholds "${{ inputs.thresholds_config }}" \
+            --waivers "${{ inputs.waivers_config }}" \
+            --controls config/cis-azure-controls.yaml
+
+      - name: Lint Ansible & YAML
+        env:
+          STRICT: ${{ inputs.lint_strict }}
+        run: |
+          set -euo pipefail
+          rc=0
+          yamllint -c .config/yamllint.yml ansible config .github || rc=$?
+          ansible-lint -c .config/ansible-lint.yml ansible/ || rc=$?
+          if [ "$STRICT" = "true" ] && [ "$rc" -ne 0 ]; then
+            echo "::error::Lint failed (lint_strict=true)."; exit "$rc"
+          fi
+          [ "$rc" -eq 0 ] || echo "::warning::Lint reported issues (lint_strict=false)."
+
+      - name: Expire stale waivers (fail if any expired waiver still referenced)
+        run: python3 scripts/check_waivers.py --waivers "${{ inputs.waivers_config }}"
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 2) DISCOVER: enumerate in-scope Azure hosts and build the OS audit matrix.
+  # ──────────────────────────────────────────────────────────────────────────
+  discover:
+    name: "Discover • inventory & matrix"
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      profiles: ${{ steps.matrix.outputs.profiles }}
+      host_count: ${{ steps.matrix.outputs.host_count }}
+    steps:
+      - name: Harden runner
+        # step-security/harden-runner@v2.19.4
+        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        # actions/checkout@v6.0.3
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+
+      - name: Setup Ansible control environment
+        uses: ./.github/actions/setup-ansible
+
+      - name: Azure login (OIDC)
+        # azure/login@v3.0.0
+        uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Scope subscription & tag filter
+        env:
+          TAG_FILTER: ${{ inputs.inventory_tag_filter }}
+          SUB_FILTER: ${{ inputs.subscription_filter }}
+          AUDIT_SCOPE: ${{ inputs.audit_scope }}
+        run: |
+          set -euo pipefail
+          # Derive AZURE_TAG_KEY/VALUE (consumed by the azure_rm inventory).
+          echo "AZURE_TAG_KEY=${TAG_FILTER%%=*}" >> "$GITHUB_ENV"
+          echo "AZURE_TAG_VALUE=${TAG_FILTER#*=}" >> "$GITHUB_ENV"
+          set -- $SUB_FILTER
+          if [ "$#" -gt 1 ] && [ "$AUDIT_SCOPE" != "control-plane" ]; then
+            echo "::error::Multiple subscriptions are only supported for control-plane scope."
+            echo "::error::For guest-OS audits, run one subscription per call (or use a per-subscription matrix caller)."
+            exit 1
+          fi
+          # Single subscription: scope the active context. Multiple + control-plane:
+          # leave default; the control-plane playbook loops over the list itself.
+          if [ "$#" -eq 1 ]; then
+            az account set --subscription "$1"
+            echo "Scoped to subscription $1"
+          fi
+
+      - name: Resolve dynamic inventory & emit matrix
+        id: matrix
+        run: |
+          set -euo pipefail
+          # Graph the inventory once and cache it for downstream jobs.
+          ansible-inventory -i ansible/inventories/azure_rm.yml --list > inventory.json
+          python3 scripts/build_matrix.py \
+            --inventory inventory.json \
+            --benchmarks "${{ inputs.benchmarks_config }}" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Upload inventory snapshot (evidence)
+        if: always()
+        # actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: inventory-snapshot
+          path: inventory.json
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: warn
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 3) CONTROL-PLANE AUDIT: CIS Azure Foundations checks via azure.azcollection.
+  #    Runs on a hosted runner — only needs the ARM API, not VM network access.
+  # ──────────────────────────────────────────────────────────────────────────
+  control_plane_audit:
+    name: "Control plane • CIS Azure Foundations"
+    needs: discover
+    if: inputs.audit_scope == 'all' || inputs.audit_scope == 'control-plane'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Harden runner
+        # step-security/harden-runner@v2.19.4
+        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        # actions/checkout@v6.0.3
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+
+      - name: Setup Ansible control environment
+        uses: ./.github/actions/setup-ansible
+
+      - name: Azure login (OIDC)
+        # azure/login@v3.0.0
+        uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Run CIS Azure Foundations control-plane audit
+        env:
+          ANSIBLE_STDOUT_CALLBACK: "ansible.posix.json"
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          ansible-playbook ansible/playbooks/azure-controlplane-audit.yml \
+            -e "subscription_filter='${{ inputs.subscription_filter }}'" \
+            -e "controls_file=config/cis-azure-controls.yaml" \
+            -e "output_dir=${GITHUB_WORKSPACE}/out" \
+            | tee out/controlplane-ansible.log
+
+      - name: Upload control-plane results
+        if: always()
+        # actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: results-control-plane
+          path: out/
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: warn
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 4) GUEST-OS AUDIT: ansible-lockdown audit_only per OS profile (goss).
+  #    Runs on self-hosted runners INSIDE the VNet to reach private VMs.
+  # ──────────────────────────────────────────────────────────────────────────
+  guest_os_audit:
+    name: "Guest OS • ${{ matrix.profile }}"
+    needs: discover
+    if: >-
+      (inputs.audit_scope == 'all' || inputs.audit_scope == 'guest-os')
+      && needs.discover.outputs.host_count != '0'
+    runs-on: ${{ fromJSON(inputs.runner_labels) }}
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        profile: ${{ fromJSON(needs.discover.outputs.profiles) }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout
+        # actions/checkout@v6.0.3
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+
+      - name: Setup Ansible control environment
+        uses: ./.github/actions/setup-ansible
+
+      - name: Azure login (OIDC)
+        # azure/login@v3.0.0
+        uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Scope subscription & tag filter
+        env:
+          TAG_FILTER: ${{ inputs.inventory_tag_filter }}
+          SUB_FILTER: ${{ inputs.subscription_filter }}
+        run: |
+          set -euo pipefail
+          echo "AZURE_TAG_KEY=${TAG_FILTER%%=*}" >> "$GITHUB_ENV"
+          echo "AZURE_TAG_VALUE=${TAG_FILTER#*=}" >> "$GITHUB_ENV"
+          set -- $SUB_FILTER
+          if [ "$#" -gt 1 ]; then
+            echo "::error::guest-OS audits support a single subscription per run."; exit 1
+          fi
+          if [ "$#" -eq 1 ]; then az account set --subscription "$1"; fi
+
+      - name: Materialize audit SSH key from Key Vault
+        if: inputs.ssh_key_vault != ''
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          az keyvault secret show \
+            --vault-name "${{ inputs.ssh_key_vault }}" \
+            --name "${{ inputs.ssh_key_secret_name }}" \
+            --query value -o tsv > "$HOME/.ssh/cis_audit_key"
+          chmod 600 "$HOME/.ssh/cis_audit_key"
+          echo "ANSIBLE_PRIVATE_KEY_FILE=$HOME/.ssh/cis_audit_key" >> "$GITHUB_ENV"
+
+      - name: Run ansible-lockdown audit (read-only, goss)
+        env:
+          PROFILE: ${{ matrix.profile }}
+          BENCHMARK_LEVEL: ${{ inputs.benchmark_level }}
+          EXTRA_TAGS: ${{ inputs.target_tags }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          # audit_only=true => evaluation only, NO remediation tasks execute.
+          # run_audit=true + setup_audit=true => provision goss + fetch audit content.
+          # fetch_audit_output=true => pull per-host goss JSON back to the controller.
+          ansible-playbook ansible/playbooks/site-os-audit.yml \
+            -i ansible/inventories/azure_rm.yml \
+            --limit "cis_profile_${PROFILE}" \
+            -e "audit_only=true" \
+            -e "run_audit=true" \
+            -e "setup_audit=true" \
+            -e "fetch_audit_output=true" \
+            -e "fetch_audit_output_destination=${GITHUB_WORKSPACE}/out" \
+            -e "target_profile=${PROFILE}" \
+            --tags "${BENCHMARK_LEVEL}${EXTRA_TAGS:+,$EXTRA_TAGS},audit" \
+            | tee "out/guest-${PROFILE}-ansible.log"
+
+      - name: Scrub SSH key
+        if: always()
+        run: rm -f "$HOME/.ssh/cis_audit_key" || true
+
+      - name: Upload guest-OS results
+        if: always()
+        # actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: results-guest-${{ matrix.profile }}
+          path: out/
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: warn
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 5) REPORT: merge evidence, score, gate, publish SARIF + summary, attest.
+  # ──────────────────────────────────────────────────────────────────────────
+  report:
+    name: "Report • merge, score & gate"
+    needs: [discover, control_plane_audit, guest_os_audit]
+    # Run even if an audit leg failed, so partial evidence is still published.
+    if: always() && needs.discover.result == 'success'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      security-events: write
+      id-token: write
+      attestations: write
+      pull-requests: write
+    outputs:
+      overall_score: ${{ steps.gate.outputs.overall_score }}
+      gate_passed: ${{ steps.gate.outputs.gate_passed }}
+    steps:
+      - name: Harden runner
+        # step-security/harden-runner@v2.19.4
+        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        # actions/checkout@v6.0.3
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+
+      - name: Setup Ansible control environment
+        uses: ./.github/actions/setup-ansible
+
+      - name: Download all result artifacts
+        # actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          path: raw-results
+          pattern: results-*
+          merge-multiple: true
+
+      - name: Merge & normalize evidence
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          python3 scripts/merge_reports.py \
+            --input raw-results \
+            --benchmarks "${{ inputs.benchmarks_config }}" \
+            --waivers "${{ inputs.waivers_config }}" \
+            --environment "${{ inputs.environment }}" \
+            --out report/compliance.json
+
+      - name: Convert to SARIF
+        run: |
+          python3 scripts/goss_to_sarif.py \
+            --input report/compliance.json \
+            --out report/compliance.sarif
+
+      - name: Convert to JUnit
+        run: |
+          python3 scripts/to_junit.py \
+            --input report/compliance.json \
+            --out report/compliance.junit.xml
+
+      - name: Render HTML dashboard + job summary
+        run: |
+          python3 scripts/render_html.py \
+            --input report/compliance.json \
+            --out report/index.html \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Compliance gate
+        id: gate
+        run: |
+          python3 scripts/compliance_gate.py \
+            --input report/compliance.json \
+            --thresholds "${{ inputs.thresholds_config }}" \
+            --environment "${{ inputs.environment }}" \
+            --min-score "${{ inputs.min_score }}" \
+            --fail-on "${{ inputs.fail_on }}" \
+            --report-only "${{ inputs.report_only }}" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Upload SARIF to code scanning
+        # github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@dd903d2e4f5405488e5ef1422510ee31c8b32357
+        with:
+          sarif_file: report/compliance.sarif
+          category: cis-${{ inputs.environment }}
+
+      - name: Upload consolidated evidence bundle
+        if: always()
+        # actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: cis-evidence-${{ inputs.environment }}
+          path: report/
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: warn
+
+      - name: Attest evidence provenance
+        # actions/attest-build-provenance@v4.1.0
+        uses: actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32
+        with:
+          subject-path: report/compliance.json
+
+      - name: Comment compliance summary on PR
+        if: github.event_name == 'pull_request'
+        # actions/github-script@v9.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('report/pr-comment.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const marker = '<!-- cis-audit-report -->';
+            const { data: comments } = await github.rest.issues.listComments({ owner, repo, issue_number });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            const payload = `${marker}\n${body}`;
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body: payload });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body: payload });
+            }
+
+      - name: Notify on regression (Teams)
+        if: ${{ steps.gate.outputs.gate_passed == 'false' && inputs.report_only == false }}
+        env:
+          TEAMS_WEBHOOK: ${{ secrets.TEAMS_WEBHOOK }}
+          SCORE: ${{ steps.gate.outputs.overall_score }}
+        run: python3 scripts/notify_teams.py --score "$SCORE" --environment "${{ inputs.environment }}"
+
+      - name: Enforce gate
+        if: ${{ inputs.report_only == false && steps.gate.outputs.gate_passed == 'false' }}
+        run: |
+          echo "::error::CIS compliance gate FAILED for '${{ inputs.environment }}' (score=${{ steps.gate.outputs.overall_score }}%)."
+          exit 1

@@ -1,0 +1,31 @@
+# config/waivers.yaml
+#
+# Time-boxed, owned exceptions. A waiver suppresses a finding from the gate
+# (it is still reported, clearly marked WAIVED) until `expires`. The PR gate
+# fails if any waiver is expired (scripts/check_waivers.py), forcing renewal
+# or removal — there are no perpetual exceptions.
+#
+# Matching:
+#   id      (required) — finding/control id, e.g. CIS-Azure-3.1 or a goss check id
+#   target  (optional) — substring match on the finding target (host/resource)
+#   plane   (optional) — guest-os | control-plane
+
+---
+waivers:
+  - id: "CIS-Azure-3.7"
+    target: "stlegacypublicsite"
+    plane: control-plane
+    reason: "Legacy public static site requires anonymous blob read; migration tracked in WI-4821."
+    owner: "platform-security@contoso.com"
+    approved_by: "ciso-office"
+    created: "2026-05-01"
+    expires: "2026-08-01"
+
+  - id: "5.2.1"   # example goss/OS rule id
+    plane: guest-os
+    target: "rhel9"
+    reason: "Banner control conflicts with corporate MOTD agent; compensating control in place."
+    owner: "linux-platform@contoso.com"
+    approved_by: "platform-security@contoso.com"
+    created: "2026-05-15"
+    expires: "2026-09-15"

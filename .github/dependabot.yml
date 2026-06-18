@@ -1,0 +1,17 @@
+# .github/dependabot.yml
+# Keep SHA-pinned actions, pip tooling, and Galaxy content current via reviewed PRs.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: "pip"
+    directory: "/ansible"
+    schedule:
+      interval: "weekly"

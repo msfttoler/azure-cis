@@ -1,0 +1,89 @@
+# .github/actions/setup-ansible/action.yml
+#
+# Composite action: provision a deterministic Ansible control environment.
+# - Installs a pinned Ansible + supporting Python deps from constraints.
+# - Installs Galaxy collections/roles from ansible/requirements.yml (hash-aware).
+# - Caches the Galaxy + pip artifacts keyed on the lockfiles so re-runs are fast.
+#
+# This is intentionally a *composite* (not a Docker) action so it runs unchanged
+# on GitHub-hosted runners (control-plane audit) and on ephemeral self-hosted
+# runners inside the Azure VNet (guest-OS audit).
+
+name: "Setup Ansible control environment"
+description: "Install pinned Ansible, collections and ansible-lockdown roles for CIS auditing."
+
+inputs:
+  python-version:
+    description: "Python interpreter to use for the Ansible control process."
+    required: false
+    default: "3.12"
+  requirements-file:
+    description: "Path to the ansible-galaxy requirements file."
+    required: false
+    default: "ansible/requirements.yml"
+  constraints-file:
+    description: "Path to the pip constraints file pinning Ansible + tooling."
+    required: false
+    default: "ansible/constraints.txt"
+  galaxy-roles-path:
+    description: "Where ansible-galaxy installs roles (kept stable for caching)."
+    required: false
+    default: "ansible/roles"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      # actions/setup-python@v6.2.0
+      uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+      with:
+        python-version: ${{ inputs.python-version }}
+        cache: "pip"
+
+    - name: Cache Galaxy content
+      # actions/cache@v5.0.5
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae
+      with:
+        path: |
+          ${{ inputs.galaxy-roles-path }}
+          ~/.ansible/collections
+        key: galaxy-${{ runner.os }}-${{ hashFiles(inputs.requirements-file, inputs.constraints-file) }}
+        restore-keys: |
+          galaxy-${{ runner.os }}-
+
+    - name: Install Ansible (pinned via constraints)
+      shell: bash
+      run: |
+        set -euo pipefail
+        python -m pip install --upgrade pip
+        # All versions are pinned in the constraints file; --require-hashes can be
+        # enabled there for full supply-chain integrity once hashes are generated.
+        python -m pip install -c "${{ inputs.constraints-file }}" \
+          ansible-core ansible-lint jmespath netaddr passlib
+        ansible --version
+        ansible-galaxy --version
+
+    - name: Install Galaxy collections and ansible-lockdown roles
+      shell: bash
+      run: |
+        set -euo pipefail
+        ansible-galaxy collection install -r "${{ inputs.requirements-file }}" --force-with-deps
+        ansible-galaxy role install -r "${{ inputs.requirements-file }}" \
+          -p "${{ inputs.galaxy-roles-path }}" --force
+        echo "Installed collections:"; ansible-galaxy collection list || true
+        echo "Installed roles:"; ansible-galaxy role list -p "${{ inputs.galaxy-roles-path }}" || true
+
+    - name: Install azure.azcollection Python SDK requirements
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The Azure inventory plugin + azure_rm_* modules depend on the SDK
+        # matrix shipped with the *pinned* collection version.
+        col_root="$(ansible-galaxy collection list azure.azcollection --format json 2>/dev/null \
+          | python -c 'import json,sys,os; d=json.load(sys.stdin); print(next(iter(d)))' 2>/dev/null || true)"
+        req="${col_root}/azure/azcollection/requirements.txt"
+        if [ -f "$req" ]; then
+          python -m pip install -r "$req"
+        else
+          echo "::warning::azcollection requirements.txt not found at $req; relying on Azure CLI only."
+        fi

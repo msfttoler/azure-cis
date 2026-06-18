@@ -2,24 +2,20 @@ name: "zz login test"
 on: { workflow_dispatch: {} }
 permissions: { id-token: write, contents: read }
 jobs:
-  manual-oidc:
+  debug-oidc:
     runs-on: ubuntu-latest
     environment: demo
     steps:
-      - name: Manual OIDC login via az (bypass azure/login)
+      - name: Manual OIDC login with --debug
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           TOKEN=$(curl -sSL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r '.value')
-          echo "token length: ${#TOKEN}"
+          echo "TENANT=$AZURE_TENANT_ID  CLIENT=$AZURE_CLIENT_ID  tokenlen=${#TOKEN}"
+          echo "::group::az login debug"
           az login --service-principal -u "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" \
-            --federated-token "$TOKEN" --output none
-          az account set --subscription "$AZURE_SUBSCRIPTION_ID"
-          echo "=== logged in as ==="
-          az account show -o table
-          echo "=== sample read: resource groups ==="
-          az group list --query "length(@)" -o tsv
+            --federated-token "$TOKEN" --allow-no-subscriptions --debug 2>&1 | grep -iE "AADSTS|error|tenant|authority|resolve|login.microsoftonline|status code|response" | tail -40 || true
+          echo "::endgroup::"

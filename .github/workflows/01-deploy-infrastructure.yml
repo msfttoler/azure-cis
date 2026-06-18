@@ -44,10 +44,10 @@ jobs:
 
     steps:
       - name: "📥 Checkout"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: "🔐 Azure Login"
-        uses: azure/login@v1
+        uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -93,7 +93,7 @@ jobs:
           echo "$OUTPUTS" > deployment-outputs.json
 
       - name: "📝 Upload Deployment Outputs"
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v7
         if: success()
         with:
           name: ${{ env.ARTIFACT_NAME }}
@@ -134,7 +134,7 @@ jobs:
     
     steps:
       - name: "📥 Checkout"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: "⚙️  Generate Setup Commands"
         run: |

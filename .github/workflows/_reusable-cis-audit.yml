@@ -152,7 +152,7 @@ jobs:
 
       - name: Checkout
         # actions/checkout@v6.0.3
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
 
       - name: Setup Ansible control environment
         uses: ./.github/actions/setup-ansible
@@ -213,7 +213,7 @@ jobs:
 
       - name: Checkout
         # actions/checkout@v6.0.3
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
 
       - name: Setup Ansible control environment
         uses: ./.github/actions/setup-ansible
@@ -292,7 +292,7 @@ jobs:
 
       - name: Checkout
         # actions/checkout@v6.0.3
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
 
       - name: Setup Ansible control environment
         uses: ./.github/actions/setup-ansible
@@ -355,7 +355,7 @@ jobs:
     steps:
       - name: Checkout
         # actions/checkout@v6.0.3
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
 
       - name: Setup Ansible control environment
         uses: ./.github/actions/setup-ansible
@@ -460,7 +460,7 @@ jobs:
 
       - name: Checkout
         # actions/checkout@v6.0.3
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
 
       - name: Setup Ansible control environment
         uses: ./.github/actions/setup-ansible
@@ -521,7 +521,7 @@ jobs:
         # enabled on private repos by default. The SARIF is still published in the
         # cis-evidence-<env> artifact, so the audit run stays green either way.
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@8aad20d150bbac5944a9f9d289da16a4b0d87c1e
+        uses: github/codeql-action/upload-sarif@54f647b7e1bb85c95cddabcd46b0c578ec92bc1a
         with:
           sarif_file: report/compliance.sarif
           category: cis-${{ inputs.environment }}
@@ -541,7 +541,7 @@ jobs:
         # Non-fatal: attestation depends on repo/plan features that may be
         # unavailable; the evidence bundle is still published regardless.
         continue-on-error: true
-        uses: actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32
+        uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
         with:
           subject-path: report/compliance.json
 
